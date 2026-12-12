@@ -9,6 +9,7 @@
 - **Chillmate Sensors, Weather & UAH/USD FX Providers (`watch_providers`):** Added Prometheus `/metrics` scraping for Chillmate BLE gateways (`mijia_temperature_celsius`, `mijia_humidity_percent`, battery, RSSI, reading age), multi-provider weather (`open_meteo`, `openweathermap`, `weatherapi`, `relay`), UAH/USD exchange rates (`monobank`, `nbu`, `privatbank`), and SNTP/TZ time synchronization with verified TLS (`esp_crt_bundle`).
 - **Watch TCP RPC Bridge (`0x2D` / `0x07`):** Added additive chunked RPC framing (`WatchTcpBridge` in firmware; `WatchRpcCodec`, `WatchRpcSession`, and `/api/v1/devices/{connection}/watch/...` `WatchConfigApi` in relay) plus a **Watch & Theme (TCP)** editor in the relay Admin Panel (`/`).
 - **Unified Control CLI (`twitch-screen-ctl`):** Added a pure-stdlib Python 3.12+ CLI supporting direct LAN HTTP (`--device`), relay TCP proxying (`--relay`), and declarative TOML/JSON profiles alongside existing Twitch monitoring and notification controls.
+- **Linux Release Pipeline & Quick-Run Bundles (`.github/workflows/release.yml`, `tools/build_release_artifacts.py`):** Added GitHub Actions workflow and deterministic packager building standalone Relay fat JARs, pre-saved Docker Compose bundles, Linux-only `twitch-screen-ctl` zipapp executables/tarballs, all-in-one quick-start tarballs, and `SHA256SUMS.txt`.
 
 ### Changed
 

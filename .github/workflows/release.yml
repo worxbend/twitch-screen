@@ -1,0 +1,237 @@
+name: Release Linux Artifacts
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional release version (defaults to dev-<short-sha>)'
+        required: false
+        type: string
+        default: ''
+      publish_release:
+        description: 'Upload workflow artifacts only, or also create a GitHub Release'
+        required: true
+        type: choice
+        default: artifacts-only
+        options:
+          - artifacts-only
+          - create-release
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & verify Linux relay, Docker & CLI artifacts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      artifact_name: ${{ steps.meta.outputs.artifact_name }}
+      is_tag: ${{ steps.meta.outputs.is_tag }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cache/coursier
+            ~/.cache/mill
+          key: release-relay-${{ runner.os }}-${{ hashFiles('twitch-screen-relay/build.mill', 'twitch-screen-relay/mill') }}
+
+      - name: Resolve and validate Linux release version
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GITHUB_REF_TYPE: ${{ github.ref_type }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          ref_type = os.environ['GITHUB_REF_TYPE']
+          ref_name = os.environ['GITHUB_REF_NAME']
+          raw_input = os.environ.get('INPUT_VERSION', '').strip()
+          short_sha = os.environ['GITHUB_SHA'][:7]
+
+          if ref_type == 'tag':
+              version = ref_name
+              is_tag = 'true'
+          else:
+              version = raw_input if raw_input else f'dev-{short_sha}'
+              is_tag = 'false'
+
+          if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', version) or '..' in version:
+              raise SystemExit(f'Invalid release version: {version!r}')
+
+          artifact_name = f'twitch-screen-release-{version}'
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              out.write(f'version={version}\n')
+              out.write(f'artifact_name={artifact_name}\n')
+              out.write(f'is_tag={is_tag}\n')
+          print(f'Resolved RELEASE_VERSION={version} (tag={is_tag})')
+          PY
+
+      - name: Prepare isolated release scratch
+        run: |
+          mkdir -p "$RUNNER_TEMP/release-stage" "$RUNNER_TEMP/release-dist"
+          mkdir -p "$RUNNER_TEMP/twitch-screen-relay-tmp"
+          printf 'TMPDIR=%s\n' "$RUNNER_TEMP/twitch-screen-relay-tmp" >> "$GITHUB_ENV"
+
+      - name: Verify Linux CLI and release packaging tests
+        run: |
+          PYTHONPATH=twitch-screen-ctl/src python3 -m unittest discover -s twitch-screen-ctl/tests -v
+          python3 -m unittest tools/tests/test_release_workflow.py -v
+          python3 tools/check_protocol_vectors.py
+          python3 tools/check_desk_contract.py
+
+      - name: Verify and assemble relay fat JAR
+        working-directory: twitch-screen-relay
+        run: |
+          ./mill --no-server compile
+          ./mill --no-server -j 1 test.testForked
+          ./mill --no-server mill.scalalib.scalafmt/checkFormatAll
+          ./mill --no-server -j 1 assembly
+
+      - name: Build, smoke-test, and export Linux relay Docker image
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          docker build --check twitch-screen-relay
+          docker build -t "twitch-screen-relay:${RELEASE_VERSION}" twitch-screen-relay
+          python3 tools/smoke_container.py "twitch-screen-relay:${RELEASE_VERSION}"
+          docker save "twitch-screen-relay:${RELEASE_VERSION}" -o "$RUNNER_TEMP/release-stage/twitch-screen-relay-image.tar"
+
+      - name: Package Linux JAR, Docker bundle, CLI zipapp, and all-in-one tarball
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          python3 tools/build_release_artifacts.py \
+            --version "$RELEASE_VERSION" \
+            --relay-jar twitch-screen-relay/out/assembly.dest/out.jar \
+            --docker-image-tar "$RUNNER_TEMP/release-stage/twitch-screen-relay-image.tar" \
+            --output-dir "$RUNNER_TEMP/release-dist"
+
+      - name: Verify checksums, Linux zipapp execution, and bundle structure
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          (cd "$RUNNER_TEMP/release-dist" && sha256sum -c SHA256SUMS.txt)
+          "$RUNNER_TEMP/release-dist/twitch-screen-ctl-${RELEASE_VERSION}-linux" --version
+          "$RUNNER_TEMP/release-dist/twitch-screen-ctl-${RELEASE_VERSION}-linux" --help > /dev/null
+          mkdir -p "$RUNNER_TEMP/bundle-check"
+          tar -xzf "$RUNNER_TEMP/release-dist/twitch-screen-bundle-${RELEASE_VERSION}-linux-amd64.tar.gz" -C "$RUNNER_TEMP/bundle-check"
+          "$RUNNER_TEMP/bundle-check/twitch-screen-${RELEASE_VERSION}/bin/twitch-screen-ctl" --help > /dev/null
+          docker compose -f "$RUNNER_TEMP/bundle-check/twitch-screen-${RELEASE_VERSION}/compose.yaml" config --quiet
+          rm -rf "$RUNNER_TEMP/bundle-check"
+
+      - name: Upload Linux release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.meta.outputs.artifact_name }}
+          retention-days: 14
+          include-hidden-files: false
+          if-no-files-found: error
+          path: ${{ runner.temp }}/release-dist/*
+
+  publish:
+    name: Publish GitHub Release
+    needs: [build]
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == 'create-release') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified release artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.run_id }}
+          ARTIFACT_NAME: ${{ needs.build.outputs.artifact_name }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/release-publish"
+          gh run download "$RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "$ARTIFACT_NAME" \
+            --dir "$RUNNER_TEMP/release-publish"
+          (cd "$RUNNER_TEMP/release-publish" && sha256sum -c SHA256SUMS.txt)
+
+      - name: Create GitHub Release with Linux assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+          IS_TAG: ${{ needs.build.outputs.is_tag }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          DIST="$RUNNER_TEMP/release-publish"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          python3 - <<'PY' > "$NOTES_FILE"
+          import os, textwrap
+          ver = os.environ['RELEASE_VERSION']
+          sha = os.environ['GITHUB_SHA']
+          print(textwrap.dedent(f"""\
+          ## Linux Release Artifacts ({ver})
+
+          > Software source & Linux binary/bundle release only (`commit: {sha}`). Firmware binaries and CAD exports are not bundled.
+
+          ### Included Assets
+          - **`twitch-screen-bundle-{ver}-linux-amd64.tar.gz`** — All-in-one Linux quickstart: pre-saved Docker image tar, standalone JAR, Compose files, `.env.example`, `start-docker.sh`, `start-jar.sh`, and Linux `twitch-screen-ctl` CLI.
+          - **`twitch-screen-relay-docker-{ver}-linux-amd64.tar.gz`** — Offline-ready Relay Docker image + standalone JAR + Compose wrapper bundle.
+          - **`twitch-screen-relay-{ver}.jar`** — Standalone executable Scala 3 Relay JAR (requires Java 25: `java -jar twitch-screen-relay-{ver}.jar`).
+          - **`twitch-screen-ctl-{ver}-linux`** & **`.tar.gz`** — Linux-only pure-stdlib Python 3.12+ CLI zipapp (`--device` over LAN or `--relay` over TCP) + installer + example TOML profile.
+          - **`SHA256SUMS.txt`** — Verify with `sha256sum -c SHA256SUMS.txt`.
+
+          ### Quick Start (Linux)
+          ```sh
+          tar -xzf twitch-screen-bundle-{ver}-linux-amd64.tar.gz
+          cd twitch-screen-{ver}
+          ./start-docker.sh          # or: RELAY_TWITCH_MODE=simulated ./start-jar.sh
+          ./bin/twitch-screen-ctl --help
+          ```
+          """))
+          PY
+
+          ARGS=("$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" --title "Twitch Screen ${RELEASE_VERSION} (Linux)" --notes-file "$NOTES_FILE")
+          if [[ "$IS_TAG" == "true" ]]; then
+            ARGS+=(--verify-tag)
+          else
+            ARGS+=(--target "$GITHUB_SHA")
+          fi
+          if [[ "$RELEASE_VERSION" == *-* ]]; then
+            ARGS+=(--prerelease)
+          fi
+
+          gh release create "${ARGS[@]}" \
+            "$DIST/twitch-screen-relay-${RELEASE_VERSION}.jar" \
+            "$DIST/twitch-screen-relay-docker-${RELEASE_VERSION}-linux-amd64.tar.gz" \
+            "$DIST/twitch-screen-ctl-${RELEASE_VERSION}-linux" \
+            "$DIST/twitch-screen-ctl-${RELEASE_VERSION}-linux.tar.gz" \
+            "$DIST/twitch-screen-bundle-${RELEASE_VERSION}-linux-amd64.tar.gz" \
+            "$DIST/SHA256SUMS.txt"

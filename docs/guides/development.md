@@ -256,6 +256,18 @@ See [CAD README](../../twitch-screen-cad-design/README.md) for script invariants
 | `integration` | Assembled relay + `native-runtime-peer` + pinned Chromium + installed companion end-to-end TCP/SSE/restart/suspend checks |
 | `container` | Docker build check; build `twitch-screen-relay:ci`; `smoke_container.py` |
 
+The Linux release workflow ([`.github/workflows/release.yml`](../../.github/workflows/release.yml)) runs on `ubuntu-24.04` for `v*` tags and manual dispatches. It verifies the CLI, shared contracts, relay MUnit suites, Scalafmt, fat JAR assembly, and Docker smoke check, then packages Linux release assets via [`build_release_artifacts.py`](../../tools/build_release_artifacts.py):
+
+```sh
+python3 tools/build_release_artifacts.py \
+  --version v0.2.0-rc.1 \
+  --relay-jar twitch-screen-relay/out/assembly.dest/out.jar \
+  --docker-image-tar /tmp/twitch-screen-relay-image.tar \
+  --output-dir /tmp/release-dist
+```
+
+This writes `twitch-screen-relay-<ver>.jar`, `twitch-screen-relay-docker-<ver>-linux-amd64.tar.gz`, Linux-only `twitch-screen-ctl-<ver>-linux` (+ `.tar.gz`), the combined `twitch-screen-bundle-<ver>-linux-amd64.tar.gz`, and `SHA256SUMS.txt` (excluding firmware binaries and CAD deliverables).
+
 Local Python syntax check:
 ```sh
 python3 -m compileall -q twitch-screen-cad-design/scripts twitch-screen-firmware/tools tools twitch-screen-ctl/src twitch-screen-ctl/tests

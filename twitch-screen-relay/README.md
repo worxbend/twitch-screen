@@ -124,7 +124,7 @@ python3 tools/compose.py up --build -d
 python3 tools/compose.py logs --tail=100 relay
 ```
 
-Compose publishes ports **8080** and **8099** on loopback, starts disabled mode, sets a **512 MiB** starting memory budget, and persists the token directory in a named volume. See [relay deployment](../docs/guides/relay-setup.md) for live-mode overrides, private environment files, backups, HTTPS, and headless consent.
+Compose publishes ports **8080** and **8099** on loopback, starts disabled mode, sets a **512 MiB** starting memory budget, and persists the token directory in a named volume. Prebuilt Linux standalone JARs and offline `docker load` + Compose bundles are published via [`.github/workflows/release.yml`](../.github/workflows/release.yml). See [relay deployment](../docs/guides/relay-setup.md) for live-mode overrides, private environment files, backups, HTTPS, and headless consent.
 
 Common settings:
 

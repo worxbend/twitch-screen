@@ -46,6 +46,9 @@ No external `pip install` or virtual environment is needed — Python 3.12+ stan
 # From the repository root
 PYTHONPATH=twitch-screen-ctl/src python3 -m twitch_screen_ctl --help
 
+# Or download the standalone Linux zipapp from GitHub Releases (chmod +x)
+./twitch-screen-ctl-<ver>-linux --help
+
 # Optional editable install into a venv or pipx
 python3 -m pip install -e twitch-screen-ctl/
 twitch-screen-ctl --help

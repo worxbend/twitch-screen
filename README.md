@@ -117,6 +117,22 @@ PYTHONPATH=twitch-screen-ctl/src python3 -m twitch_screen_ctl --relay http://127
   profile apply twitch-screen-ctl/examples/desk-profile.example.toml
 ```
 
+### Option D: Prebuilt Linux Release Artifacts (Relay JAR, Docker Bundle & Standalone CLI)
+
+Tagged (`v*`) and manual [Release workflow](.github/workflows/release.yml) runs publish ready-to-run Linux assets on GitHub Releases (`SHA256SUMS.txt` verified):
+
+- **`twitch-screen-bundle-<ver>-linux-amd64.tar.gz`** — All-in-one Linux bundle with pre-saved Docker image tar, standalone JAR, Compose files, `.env.example`, `start-docker.sh`, `start-jar.sh`, and Linux `twitch-screen-ctl` binary.
+- **`twitch-screen-relay-docker-<ver>-linux-amd64.tar.gz`** & **`twitch-screen-relay-<ver>.jar`** — Offline Docker tar or Java 25 executable relay JAR (`java -jar twitch-screen-relay-<ver>.jar`).
+- **`twitch-screen-ctl-<ver>-linux`** & **`.tar.gz`** — Linux-only pure-stdlib executable zipapp CLI (`python3` 3.12+).
+
+```sh
+tar -xzf twitch-screen-bundle-<ver>-linux-amd64.tar.gz
+cd twitch-screen-<ver>
+./start-docker.sh          # loads prebuilt Docker image and starts Compose on loopback
+# or: RELAY_TWITCH_MODE=simulated ./start-jar.sh
+./bin/twitch-screen-ctl --help
+```
+
 ---
 
 ## 🗂️ Repository & Component Map
