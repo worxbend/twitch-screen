@@ -1,86 +1,36 @@
-# Standalone Generic screensaver
+# Standalone Smartwatch & Config Server
 
-Generic is a device-local screensaver. It does not need the relay to fetch its
-photos or Kyiv weather. The relay admin's **Generic** Display intent selects the
-same screensaver when the relay is connected; it is also the controller's Generic
-fallback when the relay is absent. Selecting Twitch, CPU or relay Weather retains
-that dashboard's existing controller/freshness policy. Notifications still cover
-the base and return to the current selection.
+Generic is now a pure-vector **smartwatch interface** with an on-device **AIP-136 HTTP configuration server** and matching **relay TCP configuration bridge**. It works completely standalone over Wi-Fi, and also runs seamlessly alongside Twitch dashboards, live stats, and notifications when connected to the relay.
 
-## Connectivity and presentation
+## Watch Faces & Themes
 
-Wi-Fi association, public-internet reachability and the relay connection are
-separate states:
+Four built-in 240×240 circular vector faces use fixed LVGL arcs, labels, and vector graphics with zero runtime photo downloads or JPEG framebuffers:
 
-- **No Wi-Fi:** red/yellow drifting, breathing gas animation; no invented readings.
-- **Checking internet:** Wi-Fi has associated, but public connectivity has not
-  yet been established. The offline animation remains visible.
-- **No internet:** public requests have failed and the previous reachability
-  evidence is no longer current. The animation remains visible even if Wi-Fi is
-  still associated.
-- **Internet available, relay absent:** photos and local Kyiv weather work without
-  the relay. A relay connection failure does not become a `No Wi-Fi` message.
-- **Internet available, Generic selected through the relay:** the same photo and
-  weather screensaver is displayed.
+- **`clock`**: Time (`HH:MM`, optional seconds, 12h/24h), weekday/date, seconds arc, and bottom precision tick ruler.
+- **`weather`**: 270° thermal horseshoe arc with ringed marker dot, weather pictogram, temperature, min/max bounds, and humidity.
+- **`sensors`**: Dual curved side arcs driven by a LAN **Chillmate** Prometheus `/metrics` endpoint (`mijia_temperature_celsius`, `mijia_humidity_percent`, `mijia_battery_percent`, `mijia_reading_age_seconds`).
+- **`combined`**: Time, date, indoor Chillmate sensor reading, outdoor weather summary, **UAH/USD** exchange rate, and bottom tick ruler.
 
-The slideshow uses sixty-second visible photo intervals. Every photo has overlaid
-Kyiv location, outdoor temperature in Celsius and weather condition; there is no
-separate weather slide. The next random photo is prefetched into the spare slot.
-If the download is late or fails, the current photo remains visible until another
-photo is ready. Missing or stale weather is marked unavailable rather than shown
-as a current measurement. A failed photo
-provider does not establish a whole-internet outage when weather still proves
-public reachability. Cached photos alone never renew connectivity evidence.
+Six read-only built-in themes (`obsidian`, `solar`, `emerald`, `crimson`, `violet`, `mono`) and one NVS-persisted mutable `custom` theme palette (`bg`, `surface`, `primary`, `secondary`, `accent`, `text`, `muted`) can be changed live without rebooting.
 
-Other dashboards and notification overlays suspend Generic presentation and
-photo requests. Network requests and progressive JPEG decoding run in a separate
-bounded worker, not the LVGL/application loop. Wi-Fi reconnect ownership remains
-with the existing link transport.
+## Data Sources & Privacy
 
-## Public services and limits
+- **Weather providers**: `open_meteo` (keyless), `openweathermap` (API key), `weatherapi` (API key), `relay` (pushed via DESK/1 TCP), or `disabled`. Write-only `apiKey` values are persisted in NVS and never returned by `GET` responses (`apiKeySet: true`).
+- **Chillmate indoor sensors**: Plain HTTP Prometheus `/metrics` parsing (`chillmate_prometheus`). No private IP is hardcoded; `sensors.url` defaults to empty/disabled and must be configured dynamically via HTTP API or TCP.
+- **UAH/USD exchange rate**: `monobank` (streaming object scanner), `nbu`, `privatbank`, or `disabled`.
+- **Clock**: Configurable POSIX timezone and SNTP server before verified TLS connections (`esp_crt_bundle`, no insecure TLS fallback).
 
-- Photos: [Lorem Picsum](https://picsum.photos/). Each new photo starts with a live
-  `https://picsum.photos/96/96.jpg?random=<new nonce>` request, allowing Picsum to
-  select a random image. The nonce prevents reusing a cached random redirect.
-  The firmware follows the provider-issued signed HTTPS URL to
-  `https://fastly.picsum.photos/` and downloads the JPEG. There is no fixed catalog
-  or bundled-photo fallback. The provider may randomly select the same image
-  again; random does not guarantee uniqueness.
-  Redirects cannot downgrade to HTTP or escape the explicit photo-host allowlist.
-- Local weather: [Open-Meteo](https://open-meteo.com/) current model estimates for
-  Kyiv, Ukraine (`50.45466`, `30.5238`), Celsius. Weather refreshes every five
-  minutes while Generic is active, with bounded retries on failure. This local
-  data is separate from the relay's built-in Weather snapshot.
-- Clock: public SNTP establishes a usable clock before TLS certificate validity
-  checks. An unavailable clock can prevent public-service access.
+## AIP-136 HTTP API & TCP Link Parity
 
-No weather/photo API key or additional relay setting is needed. Existing device
-Wi-Fi configuration is unchanged. HTTPS certificate and hostname verification are
-required; the firmware does not use an insecure TLS fallback.
+The ESP32 exposes a resource-oriented JSON API on port `80` and the exact same router over additive TSB/3 TCP frames (`0x2D` / `0x07`) via the relay at `/api/v1/devices/{connection}/watch/...`:
 
-The WROOM target has no PSRAM. It requests **96 × 96** JPEG photos and scales them
-to the 240 × 240 panel; typography stays native resolution. This is deliberately
-lower-resolution photography, not a full-resolution 240-pixel download. Encoded
-bodies, headers, redirects, JPEG dimensions and decoder allocations are bounded.
-The JPEG converter packs RGB565 one row at a time instead of allocating a full
-RGB24 output. The synchronous display uses an eight-row partial draw tile to
-leave contiguous byte-addressable DRAM available for TLS and JPEG decoding.
-Only immutable active pixels are exposed to LVGL, and image caches are invalidated
-before a buffer is returned to the worker.
+- `GET /v1/status`, `GET /v1/config`
+- `GET/PATCH /v1/display`, `/v1/clock`, `/v1/weather`, `/v1/sensors`, `/v1/exchangeRate`, `/v1/relay` (with `?updateMask=...`)
+- `GET /v1/themes`, `GET/PATCH /v1/themes/{id}` (`custom` editable; built-ins `403 PERMISSION_DENIED`)
+- AIP-136 custom methods: `POST /v1/display:apply`, `POST /v1/sources:refresh`, `POST /v1/config:reset`
 
-Open-Meteo's free endpoint is for non-commercial use and requires attribution;
-see [the weather guide](weather.md) and
-[provider terms](https://open-meteo.com/en/terms). Picsum supplies third-party
-photography. Public availability is not a new project-owned redistribution grant;
-respect the provider and photographer terms. Runtime photos are not bundled into
-firmware or added as project-owned release artwork. The vendored progressive JPEG
-decoder has its own retained license and documented upstream modifications.
+Use the unified CLI tool `twitch-screen-ctl` (`twitch-screen-ctl/README.md`) to manage watch settings, themes, Chillmate sensors, and relay Twitch monitoring from one interface (`--device` over LAN or `--relay` over TCP).
 
-## Verification boundaries
+## Verification Boundaries
 
-Parser/state tests, real-JPEG decoding under sanitizers and native LVGL framebuffer
-captures exercise different layers. A firmware build does not prove target heap
-headroom, public-network success, relay-independent operation or physical LCD
-pixels. Those require separate connected-board observations. Generated/native
-captures are not photographs of the physical display, and simulated outages are
-not evidence of an actual Wi-Fi or WAN outage.
+Host AIP-136 parser/API unit tests, provider fixture checks, real-LVGL memory-display captures (`pio test -e native-generic`), and ESP32 compilation exercise firmware software logic. Physical LCD pixels, target Wi-Fi headroom, live third-party endpoints, and Chillmate LAN connectivity require connected-board observation.

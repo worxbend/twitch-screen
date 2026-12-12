@@ -4,7 +4,17 @@ import com.softwaremill.macwire.wireList
 import twitchscreen.relay.activity.ActivityApi
 import twitchscreen.relay.alerts.AlertsApi
 import twitchscreen.relay.config.ConfigApi
-import twitchscreen.relay.device.{AdminApi, AdminPanelApi, ClockApi, CpuApi, DeviceApi, DisplayApi, NotificationApi, WeatherApi}
+import twitchscreen.relay.device.{
+  AdminApi,
+  AdminPanelApi,
+  ClockApi,
+  CpuApi,
+  DeviceApi,
+  DisplayApi,
+  NotificationApi,
+  WatchConfigApi,
+  WeatherApi
+}
 import twitchscreen.relay.health.{HealthApi, StatusApi}
 import twitchscreen.relay.http.ServerEndpoints
 import twitchscreen.relay.observability.LogsApi
@@ -26,6 +36,7 @@ private[relay] final class Apis(
     cpuApi: CpuApi,
     weatherApi: WeatherApi,
     displayApi: DisplayApi,
+    watchConfigApi: WatchConfigApi,
     monitoringApi: MonitoringApi,
     adminApi: AdminApi,
     adminPanelApi: AdminPanelApi,

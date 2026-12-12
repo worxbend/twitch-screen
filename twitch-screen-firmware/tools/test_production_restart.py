@@ -17,6 +17,7 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -212,7 +213,7 @@ def run(args):
     os.umask(0o077)
     assert not (ROOT / '.agent-workflow/STOP').exists()
     args.evidence.mkdir(parents=True, exist_ok=True)
-    scratch = Path(tempfile.mkdtemp(prefix='firmware-production-restart-', dir=os.environ['TMPDIR']))
+    scratch = Path(tempfile.mkdtemp(prefix='firmware-production-restart-', dir=os.environ.get('TMPDIR')))
     ports = []
     while len(ports) < 2:
         with socket.socket() as sock:
@@ -315,13 +316,23 @@ def run(args):
         if timer:
             timer.cancel()
         if peer is not None and peer.poll() is None:
-            peer.terminate(); peer.wait(timeout=5)
+            peer.terminate()
+            try:
+                peer.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                peer.kill()
+                peer.wait(timeout=5)
         for child in children:
             if child.poll() is None:
                 child.terminate()
-            child.wait(timeout=30)
+            try:
+                child.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait(timeout=5)
         for log in logs:
             log.close()
+        shutil.rmtree(scratch, ignore_errors=True)
         closed = []
         for port in ports:
             with socket.socket() as sock:

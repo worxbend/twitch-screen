@@ -269,7 +269,7 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
 class ChildTests(unittest.IsolatedAsyncioTestCase):
     async def test_denied_monitor_does_not_stop_measured_cpu_and_signal_cleanup(self):
         async with PrivateBus(denied=True) as bus, Relay() as relay:
-            with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'], prefix='cc-') as directory:
+            with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'), prefix='cc-') as directory:
                 root = Path(directory)
                 root.chmod(0o700)
                 config = root / 'config.toml'

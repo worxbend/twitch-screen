@@ -2,7 +2,7 @@
 
 #include "desk_state_codec.h"
 #include "ui_orbit.h"
-#include "ui_generic.h"
+#include "ui_watch.h"
 #include "ui_gauge.h"
 
 // Rendering adapter: applies the sole Controller's selection. Never selects a
@@ -31,14 +31,14 @@ class BaseView {
   const TelemetryView &weatherView() const { return weather_; }
   const TelemetryView &cpuView() const { return cpu_; }
   OrbitView &orbit() { return orbit_; }
-  GenericView &generic() { return generic_; }
+  watch::WatchView &watch() { return watch_; }
  private:
   static void buildTelemetry(TelemetryView &view);
   static void renderWeather(TelemetryView &view, const desk::wire::State &state);
   static void renderCpu(TelemetryView &view, const desk::wire::State &state);
   void visibility();
   OrbitView orbit_;
-  GenericView generic_;
+  watch::WatchView watch_;
   TelemetryView weather_, cpu_;
   desk::Base selected_ = desk::Base::DisconnectedOrbit;
   bool built_ = false, covered_ = false;

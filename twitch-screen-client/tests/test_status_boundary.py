@@ -16,7 +16,7 @@ from twitch_screen_client.runtime import initial_status, instance, write_status
 
 class StatusBoundaryTests(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'], prefix='csb-')
+        self.directory = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'), prefix='csb-')
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         self.root.chmod(0o700)

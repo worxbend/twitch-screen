@@ -65,7 +65,7 @@ def local_status(config):
     running = False
     try:
         fd = os.open(directory / ('twitch-screen-client-' + config.source_id + '.lock'),
-                     os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
+                     os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         fd = -1
     except OSError:
@@ -74,7 +74,7 @@ def local_status(config):
         try:
             private_file(fd)
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
             except BlockingIOError:
                 running = True
         finally:
@@ -92,10 +92,10 @@ def main():
     commands = parser.add_subparsers(dest='command', required=True)
     for command in ('run', 'check-config', 'status'):
         child = commands.add_parser(command)
-        child.add_argument('--config', type=Path, default=default_path())
+        child.add_argument('--config', type=Path, default=None)
     args = parser.parse_args()
     try:
-        config = load(args.config)
+        config = load(args.config if args.config is not None else default_path())
         if args.command == 'check-config':
             print('Configuration valid. Notification forwarding ' + ('enabled.' if config.notifications_enabled else 'disabled.'))
         elif args.command == 'status':
@@ -106,6 +106,13 @@ def main():
     except (OSError, ValueError) as error:
         # Config/parser exceptions could include input. Do not echo their content.
         print('Client unavailable: ' + type(error).__name__ + '. Check configuration and user-session prerequisites.', file=sys.stderr)
+        return 2
+    except ExceptionGroup as group:
+        matched, remaining = group.split((OSError, ValueError))
+        if remaining is not None:
+            raise
+        first = matched.exceptions[0]
+        print('Client unavailable: ' + type(first).__name__ + '. Check configuration and user-session prerequisites.', file=sys.stderr)
         return 2
     return 0
 

@@ -1,6 +1,6 @@
 # 💜 Meet your tiny stream sidekick
 
-> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress and durable desired display intent are mounted. Complete DESK delivery, admin and runtime-channel behavior remain pending.
+> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress, default-relay DESK negotiation, runtime-monitoring APIs, and admin snapshot/SSE/panel are mounted; complete default-target/provider/physical acceptance remains pending.
 
 [← Guidebook](../README.md) · [Firmware setup](firmware-setup.md) · [Troubleshooting](troubleshooting.md)
 

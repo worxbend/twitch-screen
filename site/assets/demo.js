@@ -64,7 +64,7 @@ function updateMotion() {
   const motionUnavailable = !visibilityObserver;
   pause.disabled = reduced.matches || motionUnavailable;
   pause.setAttribute('aria-pressed', String(userPaused || reduced.matches || motionUnavailable));
-  pause.textContent = reduced.matches ? 'Motion disabled' : motionUnavailable ? 'Motion unavailable' : userPaused ? 'Resume motion' : 'Pause motion';
+  pause.textContent = reduced.matches ? 'Motion disabled' : motionUnavailable ? 'Motion unavailable' : 'Pause motion';
   if (reduced.matches) {
     note.textContent = 'Static illustration: reduced motion is enabled.';
   } else if (motionUnavailable) {
@@ -87,7 +87,6 @@ pause.addEventListener('click', () => {
 appearance.addEventListener('click', () => {
   const disconnected = figure.classList.toggle('disconnected');
   appearance.setAttribute('aria-pressed', String(disconnected));
-  appearance.textContent = disconnected ? 'Show connected appearance' : 'Show disconnected appearance';
   label.textContent = disconnected ? 'Disconnected appearance — illustration' : 'Connected appearance — illustration';
 });
 reduced.addEventListener('change', updateMotion);

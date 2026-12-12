@@ -178,7 +178,11 @@ function render() {
   text('weather-value', authority + sourceDescription(snapshot.sources.weather, 'weather', elapsed));
   const selector = byId('device-select');
   selector.replaceChildren();
-  if (!snapshot.devices.length) selector.append(element('option', 'No device'));
+  if (!snapshot.devices.length) {
+    const empty = element('option', 'No device');
+    empty.value = '';
+    selector.append(empty);
+  }
   snapshot.devices.forEach((device) => {
     const option = element('option', `${device.deviceId} · ${reportStatus(device, elapsed)}`);
     option.value = device.deviceId;
@@ -300,6 +304,73 @@ byId('monitor-form').addEventListener('submit', (event) => {
 });
 byId('device-select').addEventListener('change', (event) => { selectedDevice = event.target.value; renderDevice(); });
 byId('test-card').addEventListener('click', () => mutate('notifications', 'POST', { type: 'info', title: 'Synthetic admin test', body: '' }));
+
+async function resolveSelectedConnection() {
+  const list = await request('devices');
+  const match = (list.devices || []).find((item) => item.device === selectedDevice) || list.devices?.[0];
+  if (!match) throw new Error('No connected device');
+  return match.connection;
+}
+
+function populateWatchForm(cfg) {
+  byId('watch-mode').value = cfg.display?.mode || 'combined';
+  byId('watch-theme').value = cfg.display?.theme || 'obsidian';
+  byId('watch-brightness').value = String(cfg.display?.brightness ?? 90);
+  byId('watch-rotation').value = String(cfg.display?.rotationSeconds ?? 0);
+  byId('watch-wx-provider').value = cfg.weather?.provider || 'open_meteo';
+  byId('watch-wx-city').value = cfg.weather?.city || '';
+  byId('watch-sensors-url').value = cfg.sensors?.url || '';
+  byId('watch-fx-provider').value = cfg.exchangeRate?.provider || 'monobank';
+  text('watch-detail', `Watch rev ${cfg.revision} · ${cfg.display?.mode} · theme ${cfg.display?.theme}.`);
+}
+
+byId('watch-load').addEventListener('click', async () => {
+  try {
+    const conn = await resolveSelectedConnection();
+    populateWatchForm(await request(`devices/${conn}/watch/config`));
+  } catch (error) { text('watch-detail', `Load failed: ${error.message}`); }
+});
+
+byId('watch-refresh').addEventListener('click', async () => {
+  try {
+    const conn = await resolveSelectedConnection();
+    await request(`devices/${conn}/watch/sources:refresh`, 'POST', {});
+    text('watch-detail', 'Source refresh queued on device.');
+  } catch (error) { text('watch-detail', `Refresh failed: ${error.message}`); }
+});
+
+byId('watch-reset').addEventListener('click', async () => {
+  try {
+    const conn = await resolveSelectedConnection();
+    populateWatchForm(await request(`devices/${conn}/watch/config:reset`, 'POST', {}));
+  } catch (error) { text('watch-detail', `Reset failed: ${error.message}`); }
+});
+
+byId('watch-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    const conn = await resolveSelectedConnection();
+    await request(`devices/${conn}/watch/display`, 'PATCH', {
+      mode: byId('watch-mode').value,
+      theme: byId('watch-theme').value,
+      brightness: Number(byId('watch-brightness').value),
+      rotationSeconds: Number(byId('watch-rotation').value),
+    });
+    await request(`devices/${conn}/watch/weather`, 'PATCH', {
+      provider: byId('watch-wx-provider').value,
+      city: byId('watch-wx-city').value.trim(),
+    });
+    const sensorsUrl = byId('watch-sensors-url').value.trim();
+    await request(`devices/${conn}/watch/sensors`, 'PATCH', {
+      enabled: Boolean(sensorsUrl),
+      url: sensorsUrl,
+    });
+    await request(`devices/${conn}/watch/exchangeRate`, 'PATCH', {
+      provider: byId('watch-fx-provider').value,
+    });
+    populateWatchForm(await request(`devices/${conn}/watch/config`));
+  } catch (error) { text('watch-detail', `Save failed: ${error.message}`); }
+});
 window.addEventListener('offline', () => {
   ++feedGeneration;
   feed?.close();

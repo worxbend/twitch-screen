@@ -108,19 +108,22 @@ def archive_bytes_directory(data):
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as bundle:
             members = admitted_members(bundle)
-            with tempfile.TemporaryDirectory(prefix='twitch-screen-archive-') as root:
-                directory = Path(root)
-                remaining = MAX_RAW_BYTES
-                for item in members:
-                    with bundle.open(item) as source:
-                        payload = source.read(min(item.file_size, remaining) + 1)
-                    if len(payload) != item.file_size or len(payload) > remaining:
-                        raise ValueError('archive expanded member size differs')
-                    remaining -= len(payload)
-                    target = directory / item.filename
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(payload)
-                verify(directory)
-                yield directory
+            extracted = []
+            remaining = MAX_RAW_BYTES
+            for item in members:
+                with bundle.open(item) as source:
+                    payload = source.read(min(item.file_size, remaining) + 1)
+                if len(payload) != item.file_size or len(payload) > remaining:
+                    raise ValueError('archive expanded member size differs')
+                remaining -= len(payload)
+                extracted.append((item.filename, payload))
     except (zipfile.BadZipFile, NotImplementedError, RuntimeError, zlib.error, EOFError) as error:
         raise ValueError('invalid static artifact ZIP') from error
+    with tempfile.TemporaryDirectory(prefix='twitch-screen-archive-') as root:
+        directory = Path(root)
+        for filename, payload in extracted:
+            target = directory / filename
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(payload)
+        verify(directory)
+        yield directory

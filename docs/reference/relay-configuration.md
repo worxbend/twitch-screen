@@ -20,6 +20,7 @@ Management needs no credentials. Anyone reaching this listener can inspect and c
 | `RELAY_HTTP_ALLOWED_ORIGINS` | `http.allowed-origins` | Matching HTTP loopback origins | Exact allowed browser origins |
 | `RELAY_HTTP_PUBLIC_ORIGIN` | `http.public-origin` | Empty | Optional exact private HTTPS origin |
 | `RELAY_HTTP_TRUSTED_PROXIES` | `http.trusted-proxies` | Empty | Exact immediate proxy IPs, not chains or forwarded client identities |
+| `RELAY_RUNTIME_STATE_FILE` | `runtime.settings-file` | `data/runtime-state.json` | Nonblank path for persisted desired display/monitoring intent |
 
 Neither relay listener terminates TLS. The [dedicated Caddy topology](../../twitch-screen-relay/deploy/private-https/README.md) has independently passed certificate-verified HTTPS and notification readback. A loopback-published Docker port does not make its upstream peer loopback. Mobile CA/consent and production SSE remain unverified.
 
@@ -89,7 +90,7 @@ Chat `hide` suppresses individual chat **cards**; accepted chat still feeds coun
 
 Customizing the ignored list replaces it wholesale. Include the defaults in your value when you want to add one more bot. List parsing accepts either a HOCON list or a comma-separated environment value.
 
-Live and simulated Twitch event cards use protocol-defined TTLs: follows/chat 6 seconds; subs/gifts/Bits and generic kinds 8 seconds; raids and stream transitions 10 seconds. `POST /api/v1/notifications` defaults to 8000 ms independently of `RELAY_NOTIFICATION_TTL`; the relay warns when the legacy setting differs. Wire TTL is encoded in deciseconds; see the [protocol](../../twitch-screen-firmware/docs/PROTOCOL.md) for rounding and payload limits.
+Live and simulated Twitch event cards use protocol-defined TTLs: native Twitch chat encodes `ttl_ds=0` so DESK firmware applies adaptive queue-pressure pacing (2.5 s quiet, 500 ms with 1–2 waiting, 250 ms with 3+ waiting); follows use 6 seconds; subs/gifts/Bits and generic kinds 8 seconds; raids and stream transitions 10 seconds. `POST /api/v1/notifications` defaults to 8000 ms independently of `RELAY_NOTIFICATION_TTL`; the relay warns when the legacy setting differs. Wire TTL is encoded in deciseconds; see the [protocol](../../twitch-screen-firmware/docs/PROTOCOL.md) for rounding and payload limits.
 
 ## Built-in weather
 
@@ -151,7 +152,7 @@ alerts.no-devices-connected-for = null
 observability.log-buffer-size = 1000
 ```
 
-From that directory, with your authentication environment configured and the assembly built:
+From that directory, with the assembly built and your network/provider environment configured:
 
 ```sh
 java -Dconfig.file=data/relay-local.conf -jar out/assembly.dest/out.jar
@@ -159,7 +160,7 @@ java -Dconfig.file=data/relay-local.conf -jar out/assembly.dest/out.jar
 
 This disables the no-device duration rule and retains 1000 log records. Explicit values in the external file override the included values; the environment substitutions still apply to settings you leave inherited. Keep secret values in the configured environment rather than this sample file.
 
-**Unknown keys fail startup.** Every key inside the relay's sections (`http`, `http.auth`, `device-link`, `twitch` and its `oauth`, `event-sub` and `simulation` subsections, `notifications`, `bus`, `stats`, `activity`, `alerts`, `observability`) must be one the relay reads. A misspelled key such as `twitch.client-secert` in `application.conf` or a `-Dconfig.file` source stops startup with `Unknown key` and its full path; every unknown key is listed, not just the first. Upgrade note: earlier versions silently ignored such a key and ran with the intended setting unset, so check any external HOCON file before upgrading. Keys supplied **only** as JVM `-D` system properties are exempt, because the JDK's own `http.proxyHost`, `http.nonProxyHosts`, `http.auth.preference` and similar properties share the `http` namespace. A misspelled relay key passed only as `-D` is therefore ignored without an error; prefer the `RELAY_*` variables or a config file. Keys outside the relay's sections are not checked.
+**Unknown keys fail startup.** Every key inside the relay's sections (`http`, `http.auth`, `runtime`, `weather`, `device-link`, `twitch` and its `oauth`, `event-sub` and `simulation` subsections, `notifications`, `bus`, `stats`, `activity`, `alerts`, `observability`) must be one the relay reads. A misspelled key such as `twitch.client-secert` in `application.conf` or a `-Dconfig.file` source stops startup with `Unknown key` and its full path; every unknown key is listed, not just the first. Upgrade note: earlier versions silently ignored such a key and ran with the intended setting unset, so check any external HOCON file before upgrading. Keys supplied **only** as JVM `-D` system properties are exempt, because the JDK's own `http.proxyHost`, `http.nonProxyHosts`, `http.auth.preference` and similar properties share the `http` namespace. A misspelled relay key passed only as `-D` is therefore ignored without an error; prefer the `RELAY_*` variables or a config file. Keys outside the relay's sections are not checked.
 
 Polling, simulation, aggregation and alert evaluation intervals must be at least 1 ms; statistics and failure-rate windows must be at least 1 second. TCP accept backlog is bounded to 1–1024.
 
@@ -184,10 +185,9 @@ The base Compose file forwards only its listed environment keys. Add additional 
 
 ```sh
 curl --fail --silent --show-error \
-  -H "Authorization: Bearer $RELAY_HTTP_AUTH_API_TOKEN" \
   http://localhost:8080/api/v1/config
 ```
 
-The response is `{"settings":{...}}`, using dotted HOCON keys and string values. The Basic verifier, API token, Twitch client secret, and EventSub secret are replaced by `***`, and so is any key in a relay section that the relay does not read, such as an ignored `-D` system property. The broadcaster token is not part of this configuration endpoint. `/config` is still protected because settings reveal deployment details.
+The response is `{"settings":{...}}`, using dotted HOCON keys and string values. Secret values such as the Twitch client secret and EventSub secret are replaced by `***`, and so is any key in a relay section that the relay does not read, such as an ignored `-D` system property. The broadcaster token is not part of this configuration endpoint. Keep the HTTP listener restricted to a trusted private network because `/config` reveals deployment details.
 
 Values such as `"30 seconds"` require shell quoting when assigned on a command line. Durations must be finite; use readable units rather than guessing milliseconds. For malformed settings, the relay fails startup with validation context instead of silently running a partially configured integration.

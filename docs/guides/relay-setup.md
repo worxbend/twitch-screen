@@ -10,7 +10,7 @@ The relay is the always-on middle of your setup: it receives Twitch activity, bu
 
 | Route | Best fit | What you install |
 |---|---|---|
-| [Native development](#native-development-) | Editing or debugging the relay | Git, a Java bootstrap runtime, curl, OpenSSL; Python 3 for the password helper |
+| [Native development](#native-development-) | Editing or debugging the relay | Git, a Java bootstrap runtime, curl, OpenSSL |
 | [Docker Compose](#docker-compose-) | An unattended local relay | Git, Docker Engine/Desktop with Compose v2, OpenSSL |
 | [Standalone JAR](#standalone-jar-) | An existing JVM service host | Java 25 to run; the repository's Mill wrapper to build |
 

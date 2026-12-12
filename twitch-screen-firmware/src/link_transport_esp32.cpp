@@ -1,5 +1,6 @@
 #include "link_transport.h"
 #include "dns_lookup.h"
+#include "watch_service.h"
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -49,11 +50,16 @@ void dnsResult(const char *, const ip_addr_t *address, void *context) {
 void startDns(void *context) {
   const auto request = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(context));
   if (!dnsLookup.matches(request)) return;
+  char host[64] = {};
+  uint16_t port = 0;
+  bool enabled = true;
+  watch::relayEndpoint(host, sizeof(host), port, enabled);
+  const char *targetHost = host[0] ? host : SERVER_HOST;
   ip_addr_t address;
   const err_t result = dns_gethostbyname_addrtype(
-      SERVER_HOST, &address, dnsResult, context, LWIP_DNS_ADDRTYPE_IPV4);
-  if (result == ERR_OK) dnsResult(SERVER_HOST, &address, context);
-  else if (result != ERR_INPROGRESS) dnsResult(SERVER_HOST, nullptr, context);
+      targetHost, &address, dnsResult, context, LWIP_DNS_ADDRTYPE_IPV4);
+  if (result == ERR_OK) dnsResult(targetHost, &address, context);
+  else if (result != ERR_INPROGRESS) dnsResult(targetHost, nullptr, context);
 }
 
 class Esp32Transport : public LinkTransport {
@@ -88,10 +94,20 @@ class Esp32Transport : public LinkTransport {
   uint32_t jitter(uint32_t limit) override { return limit ? esp_random() % limit : 0; }
   bool wifiConnected() const override { return WiFi.status() == WL_CONNECTED; }
   bool takeWifiDisconnect() override {
+    const uint32_t rev = watch::relayConfigRevision();
+    if (lastRelayRev_ != 0 && lastRelayRev_ != rev) {
+      lastRelayRev_ = rev;
+      if (fd_ >= 0 || resolving_) return true;
+    }
+    lastRelayRev_ = rev;
     return wifiDisconnected.exchange(false);
   }
   bool readyForConnect() const override {
-    return closeTask && closingFd.load() < 0;
+    char host[64] = {};
+    uint16_t port = 0;
+    bool enabled = true;
+    watch::relayEndpoint(host, sizeof(host), port, enabled);
+    return enabled && closeTask && closingFd.load() < 0;
   }
   bool startConnect() override {
     if (!readyForConnect()) return false;
@@ -119,9 +135,14 @@ class Esp32Transport : public LinkTransport {
         close(); return Connect::Failed;
       }
       ::setsockopt(fd_, SOL_SOCKET, SO_KEEPALIVE, &enabled, sizeof(enabled));
+      char host[64] = {};
+      uint16_t customPort = 0;
+      bool relayEnabled = true;
+      watch::relayEndpoint(host, sizeof(host), customPort, relayEnabled);
+      const uint16_t targetPort = customPort ? customPort : SERVER_PORT;
       sockaddr_in remote = {};
       remote.sin_family = AF_INET;
-      remote.sin_port = htons(SERVER_PORT);
+      remote.sin_port = htons(targetPort);
       remote.sin_addr.s_addr = address;
       if (::connect(fd_, (sockaddr *)&remote, sizeof(remote)) == 0) return Connect::Ready;
       if (errno != EINPROGRESS && errno != EWOULDBLOCK) {
@@ -178,6 +199,7 @@ class Esp32Transport : public LinkTransport {
   int fd_ = -1;
   bool resolving_ = false;
   uint32_t wifiAttemptAt_ = 0;
+  uint32_t lastRelayRev_ = 0;
   std::array<char, 32> deviceId_ = {};
 };
 Esp32Transport transport;

@@ -75,7 +75,7 @@ class SuspendTests(unittest.IsolatedAsyncioTestCase):
         now[0] = 71000
         exchange = FakeExchange(now)
         self.assertEqual(await delivery.upload(exchange, 'POST', '/api/v1/notifications',
-                         CARD, 61000), 'retry')
+                         CARD, 61000), 'expired')
         self.assertEqual([method for method, _ in exchange.requests], ['GET'])
 
     async def test_unavailable_recalibration_never_uploads(self):

@@ -49,7 +49,8 @@ private[device] final case class AttachRequest(
     connection: Closeable,
     drained: Channel[Unit],
     deskHello: Option[DeskGreetingCodec.HelloTail] = None,
-    firmwareVersion: String = ""
+    firmwareVersion: String = "",
+    watchRpc: Option[WatchRpcSession] = None
 )
 
 /** The relay's fan-out point: it assigns sequence numbers, keeps the replay buffers, and knows every attached device.
@@ -192,6 +193,7 @@ private[relay] final class DeviceHub private (
 
   private[device] def attach(request: AttachRequest): ConnectionId = command(_.attach(request))
   private[device] def desk(connection: ConnectionId): Option[DeskConnection] = state.ask(_.desk(connection))
+  private[device] def watchRpcSession(connection: ConnectionId): Option[WatchRpcSession] = state.ask(_.watchRpcSession(connection))
 
   private[device] def detach(connection: ConnectionId, reason: DisconnectReason): Unit =
     command(_.detach(connection, reason))
@@ -522,6 +524,7 @@ private[device] final class DeviceHubState(
 
   def link(connection: ConnectionId): Option[DeviceLink] = attached.get(connection).map(_.link)
   def desk(connection: ConnectionId): Option[DeskConnection] = attached.get(connection).flatMap(_.desk)
+  def watchRpcSession(connection: ConnectionId): Option[WatchRpcSession] = attached.get(connection).flatMap(_.watchRpc)
 
   private var sourceStats = StatsState.Initial
 
@@ -772,6 +775,7 @@ private[device] final class AttachedDevice(val id: ConnectionId, request: Attach
   private val counters: LinkCounters = request.counters
   private val connection: Closeable = request.connection
   private val drained: Channel[Unit] = request.drained
+  val watchRpc: Option[WatchRpcSession] = request.watchRpc
   var desk: Option[DeskConnection] = None
 
   def link: DeviceLink =
@@ -809,6 +813,7 @@ private[device] final class AttachedDevice(val id: ConnectionId, request: Attach
 
   /** Discontinuity invalidates queued bytes as well as replay; no old-domain writer may continue after the reset. */
   def invalidate(): Unit =
+    watchRpc.foreach(_.close())
     desk.foreach(_.close())
     outbound.doneOrClosed().discard
     closeTransport()

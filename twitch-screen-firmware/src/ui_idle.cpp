@@ -329,7 +329,25 @@ void applyVisibility() {
 
 }  // namespace
 
+void uiIdleDestroy() {
+  if (liveDot) lv_anim_delete(liveDot, pulseAnim);
+  if (viewersValue) lv_anim_delete(viewersValue, viewersAnim);
+  if (uptimeTimer) lv_timer_delete(uptimeTimer);
+  if (liveGroup) lv_obj_delete(liveGroup);
+  if (offlineGroup) lv_obj_delete(offlineGroup);
+  liveGroup = offlineGroup = edgeArc = liveDot = uptimeLabel = viewersValue = nullptr;
+  chipChat = chipFoll = chipSubs = offChipChat = offChipFoll = offChipSubs = nullptr;
+  uptimeTimer = nullptr;
+  screen = {};
+  uptime = {};
+  latestStats = {};
+  viewersText[0] = 0;
+  uptimeText[0] = 0;
+  initStatsShown(shown);
+}
+
 void uiIdleBuild() {
+  uiIdleDestroy();
   initDsc(&glitch48, twitch_glitch_48, 48);
   initDsc(&glitch84, twitch_glitch_84, 84);
 
@@ -350,6 +368,7 @@ void uiIdleSetStats(const StreamStats &s) {
   uptime.base = (s.streamStartedAt != 0 && s.serverTime >= s.streamStartedAt)
                     ? (s.serverTime - s.streamStartedAt) : s.uptimeSec;
   uptime.anchorMs = lv_tick_get();
+  if (!liveGroup) return;
   if (changed) applyVisibility();
   else renderVisibleStats();
 }

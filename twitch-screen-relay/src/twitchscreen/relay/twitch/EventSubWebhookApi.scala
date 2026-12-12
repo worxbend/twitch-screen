@@ -59,6 +59,11 @@ private[twitch] final class EventSubWebhookApi(
         .toMap
     broadcaster = Some(id)
 
+  private[twitch] def prepareSubscription(kind: String): Unit = synchronized:
+    if HealthComponent.subscription(kind).isDefined && broadcaster.isDefined then
+      subscriptions = subscriptions - kind
+      registrations = registrations.updated(kind, CompletableFuture[String]())
+
   private[twitch] def bindSubscription(kind: String, id: String): Unit = synchronized:
     if HealthComponent.subscription(kind).isDefined && id.nonEmpty && broadcaster.isDefined then
       subscriptions = subscriptions.updated(kind, id)
@@ -161,6 +166,9 @@ private[twitch] final class EventSubWebhookApi(
       .catching[JsonReaderException]
       .left
       .map(error => Fail.IncorrectInput(s"unreadable EventSub payload: ${error.getMessage}"))
+      .flatMap: envelope =>
+        if Option(envelope.subscription).exists(sub => sub.kind != null && sub.kind.nonEmpty) then Right(envelope)
+        else Left(Fail.IncorrectInput("missing EventSub subscription metadata"))
 
   private def dispatch(messageType: String, envelope: EventSubEnvelope): Either[Fail, String] = messageType match
     case "webhook_callback_verification" =>
@@ -244,7 +252,8 @@ private[twitch] object EventSubWebhookApi:
       subscriptions: List[(SubscriptionType[?, ?, ?], EventSubCondition)],
       observe: (String, EventSubOutcome) => Unit,
       appTokenRejected: () => Unit,
-      bindSubscription: (String, String) => Unit = (_, _) => ()
+      bindSubscription: (String, String) => Unit = (_, _) => (),
+      prepareSubscription: String => Unit = _ => ()
   ): Unit =
     subscriptions.foreach: (kind, condition) =>
       try
@@ -261,6 +270,7 @@ private[twitch] object EventSubWebhookApi:
           .foreach: stale =>
             helix.deleteEventSubSubscription(null, stale.getId).execute().discard
         if usable.isEmpty then
+          prepareSubscription(kind.getName)
           val created = helix
             .createEventSubSubscription(
               null,

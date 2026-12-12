@@ -114,11 +114,14 @@ class Capture:
             return
         backoff = 1
         while True:
+            generation = self.generation
             try:
                 await self.session()
             except asyncio.CancelledError:
                 raise
             except Exception as error:
+                if self.generation != generation:
+                    backoff = 1
                 # Classify this attempt, never retain a historical denial reason
                 # when a later bus/auth/transport attempt fails independently.
                 self.status['capture'] = 'monitor_denied' if isinstance(error, MonitorDenied) else 'unavailable'

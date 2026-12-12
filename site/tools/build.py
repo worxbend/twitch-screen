@@ -201,6 +201,8 @@ class Document(HTMLParser):
             raise ValueError("inline script forbidden")
         for key in ("href", "src"):
             if key in attrs:
+                if attrs[key] is None:
+                    raise ValueError(f"valueless {key} attribute forbidden")
                 resource = tag != "a" and not (tag == "link" and attrs.get("rel") == "canonical")
                 self.refs.append((attrs[key], resource))
 
@@ -272,7 +274,10 @@ def validate_output(files, base):
     if re.search(r"\b(fetch|XMLHttpRequest|WebSocket|EventSource|setInterval|import)\b", js):
         raise ValueError("demo must not import, poll or access the network")
     for name in ("assets/orbit.svg", "assets/social.svg"):
-        root = ET.fromstring(files[name])
+        try:
+            root = ET.fromstring(files[name])
+        except ET.ParseError as error:
+            raise ValueError(f"invalid SVG XML: {name}") from error
         for element in root.iter():
             if element.tag.rsplit("}", 1)[-1] in {"script", "foreignObject", "image", "use"}:
                 raise ValueError("SVG must contain only original local vector content")

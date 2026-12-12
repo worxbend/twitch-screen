@@ -16,7 +16,7 @@ from twitch_screen_client.dbus_transport import bus_call
 class BusOutageChildTests(unittest.IsolatedAsyncioTestCase):
     async def test_cpu_continues_during_bus_outage_and_capture_recovers_same_endpoint(self):
         async with PrivateBus() as bus, Relay() as relay:
-            with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'], prefix='cc-bus-') as directory:
+            with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'), prefix='cc-bus-') as directory:
                 root = Path(directory)
                 root.chmod(0o700)
                 config = root / 'config.toml'

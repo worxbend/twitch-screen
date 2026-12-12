@@ -44,7 +44,7 @@ Test the electronics before closing the enclosure. CAD validation and a render c
 | [Configure and run the relay](guides/relay-setup.md) | Native and Docker startup, private-network defenses, storage, and operations |
 | [Backend weather and weather widget](guides/weather.md) | Open-Meteo configuration, Kyiv example, display selection, freshness and provider terms |
 | [Round dashboard widgets](guides/widgets.md) | Generic screensaver, Weather/CPU gauges, honest optional measurements and framebuffer capture |
-| [Standalone Generic screensaver](guides/standalone-generic.md) | Direct Picsum/Kyiv weather, Wi-Fi versus internet states, five-second slides and WROOM limits |
+| [Standalone Smartwatch & Config Server](guides/standalone-generic.md) | Vector watch faces, themes, Chillmate Prometheus `/metrics`, AIP-136 HTTP/TCP config and `twitch-screen-ctl` |
 | [Build the device](guides/device-build.md) | Bill of materials, wiring, measurements, printing, assembly, and fit checks |
 | [Configure and flash firmware](guides/firmware-setup.md) | PlatformIO, Wi-Fi credentials, device identity, upload, serial monitor, and display checks |
 | [Use your screen](guides/device-use.md) | What appears on screen, notification behavior, restarts, and everyday care |

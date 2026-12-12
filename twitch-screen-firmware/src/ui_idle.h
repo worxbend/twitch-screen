@@ -6,6 +6,7 @@
 // edge, pulsing LIVE pill + uptime, Glitch logo, big animated viewer count,
 // stat chips. Offline variant shows the dimmed Glitch.
 void uiIdleBuild();
+void uiIdleDestroy();
 
 // Feed the latest stream stats (updates widgets, animates transitions).
 void uiIdleSetStats(const StreamStats &s);

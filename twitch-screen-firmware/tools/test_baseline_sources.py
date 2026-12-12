@@ -22,11 +22,11 @@ class BaselineSourcesTests(unittest.TestCase):
         return subprocess.check_output(['git', '-C', str(directory), *args], text=True, stderr=subprocess.PIPE).strip()
 
     def test_present_commit_uses_local_objects_without_fetch(self):
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as temporary:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as temporary:
             self.assertEqual(self.resolver()(ROOT, BASELINE), ROOT)
 
     def test_shallow_checkout_requires_pinned_history_without_modifying_git_state(self):
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as temporary:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as temporary:
             scratch = Path(temporary)
             origin = scratch / 'origin'
             subprocess.run(['git', 'init', '-q', str(origin)], check=True)
@@ -49,7 +49,7 @@ class BaselineSourcesTests(unittest.TestCase):
                                               capture_output=True).returncode, 0)
 
     def test_malformed_revision_is_rejected_before_git(self):
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as temporary:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as temporary:
             with self.assertRaises(ValueError):
                 self.resolver()(Path(temporary) / 'missing', '--all')
 

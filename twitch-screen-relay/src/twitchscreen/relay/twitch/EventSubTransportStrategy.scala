@@ -44,7 +44,8 @@ private[twitch] sealed trait EventSubTransportPolicy:
       restart: AtomicBoolean,
       acceptingCallbacks: AtomicBoolean,
       appTokenRejected: () => Unit,
-      bindSubscription: (String, String) => Unit = (_, _) => ()
+      bindSubscription: (String, String) => Unit = (_, _) => (),
+      prepareSubscription: String => Unit = _ => ()
   ): EventSubTransportStrategy
 
 private[twitch] object EventSubTransportPolicy:
@@ -71,8 +72,10 @@ private[twitch] object EventSubTransportPolicy:
         restart: AtomicBoolean,
         acceptingCallbacks: AtomicBoolean,
         appTokenRejected: () => Unit,
-        bindSubscription: (String, String) => Unit
-    ): EventSubTransportStrategy = EventSubTransportStrategy.WebhookTransport(client, config, health, appTokenRejected, bindSubscription)
+        bindSubscription: (String, String) => Unit,
+        prepareSubscription: String => Unit
+    ): EventSubTransportStrategy =
+      EventSubTransportStrategy.WebhookTransport(client, config, health, appTokenRejected, bindSubscription, prepareSubscription)
 
   private object WebSocket extends EventSubTransportPolicy:
     override val requiresGrant = true
@@ -93,7 +96,8 @@ private[twitch] object EventSubTransportPolicy:
         restart: AtomicBoolean,
         acceptingCallbacks: AtomicBoolean,
         appTokenRejected: () => Unit,
-        bindSubscription: (String, String) => Unit
+        bindSubscription: (String, String) => Unit,
+        prepareSubscription: String => Unit
     ): EventSubTransportStrategy = EventSubTransportStrategy.SocketTransport(client, health, restart, acceptingCallbacks)
 
 /** Owns transport-specific subscription installation. Grant tracking remains local to the session maintenance loop. */
@@ -107,7 +111,8 @@ private[twitch] object EventSubTransportStrategy:
       config: TwitchConfig,
       health: TwitchRuntimeHealth,
       appTokenRejected: () => Unit,
-      bindSubscription: (String, String) => Unit = (_, _) => ()
+      bindSubscription: (String, String) => Unit = (_, _) => (),
+      prepareSubscription: String => Unit = _ => ()
   ) extends EventSubTransportStrategy:
     override def maintain(plan: SubscriptionPlan, registeredGrant: Option[String]): Option[String] =
       EventSubWebhookApi.reconcileSubscriptions(
@@ -116,7 +121,8 @@ private[twitch] object EventSubTransportStrategy:
         plan.subscriptions,
         health.recordSubscription,
         appTokenRejected,
-        bindSubscription
+        bindSubscription,
+        prepareSubscription
       )
       registeredGrant
 

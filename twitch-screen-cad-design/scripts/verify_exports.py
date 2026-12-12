@@ -62,7 +62,9 @@ def main():
     assert np.allclose(assembly_stl.bounds,combined.bounds,atol=1e-4)
     assert abs(assembly_stl.volume/combined.volume-1) < 1e-5
     report['assembly_stl_matches_3mf'] = True
-    for path in (OUT/'freecad').glob('*.FCStd'):
+    freecad_files = sorted((OUT/'freecad').glob('*.FCStd'))
+    assert {path.name for path in freecad_files} == {'TwitchScreen.FCStd','shell.FCStd','base.FCStd','lcd_retainer.FCStd','face_bezel.FCStd'}
+    for path in freecad_files:
         with zipfile.ZipFile(path) as z:
             assert z.testzip() is None and 'Document.xml' in z.namelist()
     (OUT/'reports/mesh_validation.json').write_text(json.dumps(report,indent=2))

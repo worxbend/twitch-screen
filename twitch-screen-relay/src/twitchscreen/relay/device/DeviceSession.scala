@@ -66,8 +66,10 @@ private[device] object DeviceSession:
             refuse(sink, refusal)
           case Right(accepted) =>
             writeBudget.set(if accepted.desk.isDefined then 3.seconds else config.idleTimeout)
-            val io = SessionIo(socket, remote, sink, counters, config, accepted.caps, accepted.text)
-            serve(reader, budget(config.idleTimeout), io, accepted.hello, hub, clock, accepted.desk)
+            val rpc = WatchRpcSession(bytes => sink.writeBytes(bytes.toVector, finalWrite = false) == WriteResult.Written)
+            val io = SessionIo(socket, remote, sink, counters, config, accepted.caps, accepted.text, watchRpc = Some(rpc))
+            try serve(reader, budget(config.idleTimeout), io, accepted.hello, hub, clock, accepted.desk)
+            finally rpc.close()
       finally
         // Closed here in the scope body rather than through a scope finalizer: a finalizer runs only once the scope
         // has joined its forks, and unblocking those forks is exactly what this close is for.
@@ -93,7 +95,8 @@ private[device] object DeviceSession:
       config: DeviceLinkConfig,
       caps: Capabilities,
       text: TextPolicy,
-      desk: Option[DeskConnection] = None
+      desk: Option[DeskConnection] = None,
+      watchRpc: Option[WatchRpcSession] = None
   )
 
   /** Why a device was turned away, and the `BYE` it is owed. `version` is the version byte of the frame that provoked the refusal (§6.7),
@@ -180,7 +183,8 @@ private[device] object DeviceSession:
         socket,
         drained,
         deskHello,
-        hello.fwVersion.value
+        hello.fwVersion.value,
+        watchRpc
       )
     )
     val selected = io.copy(desk = hub.desk(connection))
@@ -307,6 +311,9 @@ private[device] object DeviceSession:
       refuse(sink, refusal)
       Some(refusal.reason)
     else if frame.header.typeCode.known.contains(MessageType.Hello) then duplicateHello(sink, frame)
+    else if frame.header.typeCode.value == WatchRpcCodec.ResponseCode then
+      watchRpc.foreach(_.onResponseFrame(frame))
+      None
     else if desk.isDefined && frame.header.typeCode.value == 0x06 then
       DeskReportCodec.decode(frame).flatMap(desk.get.report) match
         case Right(_)     => None

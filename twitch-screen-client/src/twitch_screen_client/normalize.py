@@ -47,6 +47,7 @@ def bounded_text(text, units=4096):
 def plain(value, units=4096):
     parser = Text()
     parser.feed(value)
+    parser.close()
     return bounded_text(''.join(parser.parts), units)
 
 

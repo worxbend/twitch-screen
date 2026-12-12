@@ -139,20 +139,29 @@ class Delivery:
         # Calibration failure cannot fall back to receipt-aged lifetime.
         try:
             calibration = await self.calibrated(exchange)
-            # Calibration and its shared lock can outlive the unsent CPU slot.
-            # No await separates this identity/freshness check from request start.
-            if observation is not None and self.cpu is not observation:
-                return 'superseded'
-            if observation is not None and deadline <= self.clock():
-                return 'expired'
-            upload = {**payload, 'deadline': calibration.deadline(deadline, self.clock(), self.active_clock())}
-            previous = getattr(exchange, 'deadline_cap', None)
-            if previous is not None and previous[:2] == (deadline, calibration.epoch):
-                upload['deadline']['monotonicMs'] = min(previous[2], upload['deadline']['monotonicMs'])
-            exchange.deadline_cap = (deadline, calibration.epoch, upload['deadline']['monotonicMs'])
         except (httpx.HTTPError, TimeoutError, ValueError, UnicodeError, RecursionError):
             self.status['relay'] = 'clock_unavailable'
             return 'retry'
+        # Calibration and its shared lock can outlive the unsent CPU slot.
+        # No await separates this identity/freshness check from request start.
+        if observation is not None and self.cpu is not observation:
+            return 'superseded'
+        now, active = self.clock(), self.active_clock()
+        if deadline <= now:
+            return 'expired'
+        if not calibration.usable(now, active):
+            self.invalidate(calibration)
+            self.status['relay'] = 'clock_unavailable'
+            return 'retry'
+        try:
+            relay_deadline = calibration.deadline(deadline, now, active)
+        except ValueError:
+            return 'expired'
+        upload = {**payload, 'deadline': relay_deadline}
+        previous = getattr(exchange, 'deadline_cap', None)
+        if previous is not None and previous[:2] == (deadline, calibration.epoch):
+            upload['deadline']['monotonicMs'] = min(previous[2], upload['deadline']['monotonicMs'])
+        exchange.deadline_cap = (deadline, calibration.epoch, upload['deadline']['monotonicMs'])
         try:
             result, now, active = await self.clock_exchange(exchange, method, path, upload)
             code, headers, body, sent, received = result
@@ -281,7 +290,8 @@ class Delivery:
             if outcome == 'superseded':
                 continue  # Prepare the latest slot without resetting failure backoff.
             if outcome in ('accepted', 'expired', 'rejected'):
-                self.status['cpu_accepted' if outcome == 'accepted' else 'cpu_dropped'] += 1
+                counter = {'accepted': 'cpu_accepted', 'expired': 'cpu_expired', 'rejected': 'cpu_dropped'}[outcome]
+                self.status[counter] += 1
                 if self.cpu is observation:
                     self.cpu = None
                 backoff = 1

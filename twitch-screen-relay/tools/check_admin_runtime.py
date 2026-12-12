@@ -166,7 +166,7 @@ def run(assembly, evidence, long_seconds=65, native=None, slow_reader=False, bro
             name, value = text.split(':', 1)
             fields[name] = value.lstrip(' ')
 
-    with tempfile.TemporaryDirectory(prefix='relay-admin-', dir=os.environ['TMPDIR']) as temporary:
+    with tempfile.TemporaryDirectory(prefix='relay-admin-', dir=os.environ.get('TMPDIR')) as temporary:
         runtime = Path(temporary)
         env.update(RELAY_RUNTIME_STATE_FILE=str(runtime / 'state/runtime-state.json'),
                    RELAY_TWITCH_TOKEN_FILE=str(runtime / 'unused-token.json'))

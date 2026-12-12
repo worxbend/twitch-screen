@@ -32,10 +32,14 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         if hosts != [authority]:
             self.send_error(421, 'Preview requires its exact loopback authority')
             return
-        if not self.path.startswith('/'):
+        if not self.path.startswith('/') or self.path.startswith('//'):
             self.send_error(404)
             return
-        target_url = urlsplit(self.path)
+        try:
+            target_url = urlsplit(self.path)
+        except ValueError:
+            self.send_error(404)
+            return
         raw = target_url.path
         path = unquote(raw)
         if (target_url.scheme or target_url.netloc or target_url.fragment

@@ -984,7 +984,7 @@ async def exercise(assembly, evidence, tests, outage_ms=3200, same_ports=False):
               'productAccepted': False, 'allSoftwareVerified': False, 'desktopVerified': False,
               'physicalVerified': False, 'productionVerified': False, 'blockers': []}
     evidence.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'], prefix='companion-recovery-') as scratch:
+    with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'), prefix='companion-recovery-') as scratch:
         directory = Path(scratch)
         snapshot = directory / 'assembly.jar'
         shutil.copyfile(assembly, snapshot)
@@ -1144,8 +1144,14 @@ def main():
     os.umask(0o077)
     if (Path(__file__).resolve().parents[2] / '.agent-workflow/STOP').exists():
         parser.error('workflow STOP is present; no resources started')
-    result = asyncio.run(exercise(args.assembly.resolve(), args.evidence.resolve(), args.tests.resolve(),
-                                  args.outage_ms, args.same_ports))
+    try:
+        result = asyncio.run(exercise(args.assembly.resolve(), args.evidence.resolve(), args.tests.resolve(),
+                                      args.outage_ms, args.same_ports))
+    finally:
+        if 'test_transport' in sys.modules:
+            fixture = getattr(sys.modules['test_transport'], 'ROOT', None)
+            if isinstance(fixture, Path) and fixture.name.startswith('client-test-'):
+                shutil.rmtree(fixture, ignore_errors=True)
     print(json.dumps(result, indent=2))
     return 0 if result['status'] == 'passed' else 2
 

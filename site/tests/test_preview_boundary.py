@@ -44,7 +44,8 @@ class PreviewBoundaryTests(unittest.TestCase):
                         for path in (base + 'private.txt', base + 'assets/../index.html',
                                      base + '%69ndex.html', base + './index.html',
                                      base + 'assets//orbit.svg',
-                                     'http://' + authority + base, 'http://[malformed'):
+                                     'http://' + authority + base, 'http://[malformed',
+                                     '//[malformed'):
                             with self.subTest(path=path):
                                 status, body, _ = request(path, [authority])
                                 self.assertEqual(status, 404)

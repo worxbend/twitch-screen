@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "twitch-screen-ctl"
+version = "0.1.0"
+description = "Unified dynamic control CLI for Twitch Screen ESP32 firmware and relay server"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+twitch-screen-ctl = "twitch_screen_ctl.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/twitch_screen_ctl"]

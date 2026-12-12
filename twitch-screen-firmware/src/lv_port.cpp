@@ -34,11 +34,21 @@ void flushCb(lv_display_t *disp, const lv_area_t *area, uint8_t *pxMap) {
   lv_display_flush_ready(disp);
 }
 
+constexpr uint8_t BL_LEDC_CHANNEL = 0;
+
 }  // namespace
 
+void lvPortSetBrightness(uint8_t percent) {
+  const uint8_t clamped = percent < 5 ? 5 : (percent > 100 ? 100 : percent);
+  const uint32_t rawDuty = (static_cast<uint32_t>(clamped) * 255u) / 100u;
+  const uint32_t duty = (TFT_BACKLIGHT_ON == LOW) ? (255u - rawDuty) : rawDuty;
+  ledcWrite(BL_LEDC_CHANNEL, duty);
+}
+
 void lvPortInit() {
-  pinMode(TFT_BL, OUTPUT);
-  digitalWrite(TFT_BL, TFT_BACKLIGHT_ON);
+  ledcSetup(BL_LEDC_CHANNEL, 5000, 8);
+  ledcAttachPin(TFT_BL, BL_LEDC_CHANNEL);
+  lvPortSetBrightness(90);
 
   tft.init();
   tft.setRotation(0);

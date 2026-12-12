@@ -17,7 +17,7 @@ class OutageChildTests(unittest.IsolatedAsyncioTestCase):
     async def test_hung_relay_preserves_delivery_bounds_and_signal_shutdown(self):
         async with PrivateBus() as bus, Relay() as relay:
             relay.mode = 'hang'
-            with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'], prefix='co-') as directory:
+            with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'), prefix='co-') as directory:
                 root = Path(directory)
                 root.chmod(0o700)
                 config = root / 'config.toml'

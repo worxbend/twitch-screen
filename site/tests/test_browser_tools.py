@@ -112,13 +112,16 @@ class BrowserToolTests(unittest.TestCase):
 
     def test_download_redirect_and_oversize_fail_closed(self):
         self.archive_with()
+        handler = install_browser._NoRedirect()
+        with self.assertRaisesRegex(ValueError, 'redirect forbidden'):
+            handler.redirect_request(None, None, 302, 'Found', {}, 'https://example.invalid/browser.zip')
         for redirect, payload in ((True, b''), (False, b'x' * (self.data['archiveBytes'] + 1))):
             response = io.BytesIO(payload)
             response.geturl = lambda: 'https://example.invalid/browser.zip' if redirect else self.data['url']
             with patch.object(install_browser, 'baseline', return_value=self.data), \
                     patch.object(install_browser.platform, 'system', return_value='Linux'), \
                     patch.object(install_browser.platform, 'machine', return_value='x86_64'), \
-                    patch.object(install_browser.urllib.request, 'urlopen', return_value=response):
+                    patch.object(install_browser, '_open_download', return_value=response):
                 with self.subTest(redirect=redirect), self.assertRaises(ValueError):
                     install_browser.install(self.output)
             self.assertFalse(self.output.exists())

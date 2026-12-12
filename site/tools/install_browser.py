@@ -91,6 +91,16 @@ def extract(archive, output, data):
     return executable
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ValueError('browser download redirect forbidden')
+
+
+def _open_download(url, timeout):
+    opener = urllib.request.build_opener(_NoRedirect())
+    return opener.open(url, timeout=timeout)
+
+
 def install(output):
     if platform.system() != 'Linux' or platform.machine() not in ('x86_64', 'AMD64'):
         raise ValueError('reviewed browser supports Linux x86_64 only')
@@ -98,7 +108,7 @@ def install(output):
     output = empty_destination(output)
     with tempfile.TemporaryDirectory(prefix='twitch-screen-browser-download-') as directory:
         archive = Path(directory) / 'browser.zip'
-        with urllib.request.urlopen(data['url'], timeout=60) as response, archive.open('wb') as target:
+        with _open_download(data['url'], timeout=60) as response, archive.open('wb') as target:
             if response.geturl() != data['url']:
                 raise ValueError('browser download redirect forbidden')
             while chunk := response.read(1024 * 1024):

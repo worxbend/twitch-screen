@@ -207,7 +207,7 @@ class PairingRunbookTests(unittest.TestCase):
         self.assertNotIn('range(boundary + 1, len(records))', source)
 
     def test_each_launch_uses_a_fresh_private_parent_without_default_state(self):
-        base = Path(os.environ["TMPDIR"])
+        base = Path(os.environ.get("TMPDIR") or tempfile.gettempdir())
         with tempfile.TemporaryDirectory(prefix="pairing-runbook-test-", dir=base) as temporary:
             scratch = Path(temporary)
             first = Path(launch_environment(scratch)["RELAY_RUNTIME_STATE_FILE"])

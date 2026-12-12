@@ -38,7 +38,8 @@ inline tsb::EncodeResult encodeHello(uint8_t *out, size_t capacity, const Hello 
   std::array<uint8_t, 92> p{};
   write(p.data(), 4, s.base.last_seq); write(p.data() + 4, 4, s.base.caps | Capability);
   write(p.data() + 8, 2, s.base.rx_max);
-  memcpy(p.data() + 12, s.base.device_id, 32); memcpy(p.data() + 44, s.base.fw_version, 16);
+  memcpy(p.data() + 12, s.base.device_id, 32); p[43] = 0;
+  memcpy(p.data() + 44, s.base.fw_version, 16); p[59] = 0;
   write(p.data() + 60, 2, 1); write(p.data() + 64, 8, s.previousEpoch);
   write(p.data() + 72, 4, s.processed); write(p.data() + 76, 8, s.boot); write(p.data() + 84, 8, s.probe);
   return tsb::encodeFrame(out, capacity, tsb::T_HELLO, 0, p.data(), p.size());
@@ -97,7 +98,8 @@ inline tsb::EncodeResult encodeEvent(uint8_t *out, size_t capacity, uint8_t flag
   memcpy(p.data() + 12, s.base.reserved1, 4); write(p.data() + 16, 2, s.base.months);
   write(p.data() + 18, 2, s.base.ttl_ds); p[20] = s.base.kind; p[21] = s.base.tier;
   p[22] = s.base.eflags; p[23] = s.base.reserved2;
-  memcpy(p.data() + 24, s.base.actor, 48); memcpy(p.data() + 72, s.base.text, 96);
+  memcpy(p.data() + 24, s.base.actor, 48); p[71] = 0;
+  memcpy(p.data() + 72, s.base.text, 96); p[167] = 0;
   write(p.data() + 168, 8, s.epoch); write(p.data() + 176, 4, s.generation); write(p.data() + 180, 4, s.episode);
   write(p.data() + 184, 8, s.deadline); p[192] = static_cast<uint8_t>(s.origin);
   return tsb::encodeFrame(out, capacity, DeskEvent, flags, p.data(), p.size());

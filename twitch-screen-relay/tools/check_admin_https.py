@@ -99,7 +99,7 @@ def run(args):
         peers = {name: list(item['NetworkSettings']['Networks'].values())[0]['IPAddress'] for name, item in services.items()}
         assert peers == {'relay': relay_ip, 'private-https': proxy_ip}
         result.update(imageId=services['relay']['Image'], proxyImageId=services['private-https']['Image'], exactProxyPeer=proxy_ip)
-        with tempfile.TemporaryDirectory(prefix='relay-admin-https-', dir=os.environ['TMPDIR']) as temporary:
+        with tempfile.TemporaryDirectory(prefix='relay-admin-https-', dir=os.environ.get('TMPDIR')) as temporary:
             temporary = Path(temporary)
             assembly = temporary / 'relay.jar'
             subprocess.run(['docker', 'cp', services['relay']['Id'] + ':/home/relay/relay.jar', str(assembly)], check=True)
@@ -135,10 +135,13 @@ def run(args):
                 try:
                     sock.sendall(f'GET {path} HTTP/1.1\r\nHost: {HOST}\r\nOrigin: {ORIGIN}\r\nConnection: close\r\n\r\n'.encode())
                     response = http.client.HTTPResponse(sock)
-                    response.begin()
-                    assert response.status == 200 and response.getheader('Content-Type', '').startswith(mime)
-                    assert response.getheader('X-Content-Type-Options') == 'nosniff'
-                    assert response.read(262145)
+                    try:
+                        response.begin()
+                        assert response.status == 200 and response.getheader('Content-Type', '').startswith(mime)
+                        assert response.getheader('X-Content-Type-Options') == 'nosniff'
+                        assert response.read(262145)
+                    finally:
+                        response.close()
                 finally:
                     sock.close()
             result['checks'].append('certificate-verified exact panel/assets MIME and canonical snapshot')

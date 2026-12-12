@@ -7,6 +7,8 @@
 #include "notification_wire.h"
 #include "proto_codec.h"
 #include "desk_receiver.h"
+#include "watch_service.h"
+#include "watch_tcp.h"
 
 // TSB/3 device side. Normative reference: docs/PROTOCOL.md. Section numbers in
 // the comments below point at it; where this file and that document disagree,
@@ -68,7 +70,9 @@ struct LinkSession {
 
   tsb::FrameReader reader;
 
-  uint32_t nextAttemptAt = 0;
+  bool retryPending = false;
+  uint32_t retryStartedAt = 0;
+  uint32_t retryDelayMs = 0;
   uint8_t  failures      = 0;
   uint32_t connectedAt   = 0;
   uint32_t lastRxAt      = 0;
@@ -93,6 +97,7 @@ struct LinkSession {
   uint32_t lastAckedSeq  = 0;
   uint32_t lastAckAt     = 0;
   bool     ackPending    = false;
+  watch::TcpRpcBridge watchRpc;
 
   __attribute__((format(printf, 2, 3))) void logf(const char *format, ...) {
     std::array<char, 240> line;
@@ -144,7 +149,9 @@ struct LinkSession {
     if (backoff > BACKOFF_MAX_MS) backoff = BACKOFF_MAX_MS;   // caps the ramp only
     if (backoff < floorMs) backoff = floorMs;   // §6.7: a minimum, never capped
     backoff += io->jitter(backoff / 4 + 1);   // jitter
-    nextAttemptAt = io->now() + backoff;
+    retryPending = true;
+    retryStartedAt = io->now();
+    retryDelayMs = backoff;
     logf("[link] retry in %lu ms (attempt %u)\n",
                   (unsigned long)backoff, (unsigned)failures);
   }
@@ -185,6 +192,7 @@ struct LinkSession {
     effectiveCaps = 0;
     ackPending = false;
     lastAckedSeq = 0;
+    watchRpc.reset();
 
     scheduleRetry(floorMs, forceMax);
   }
@@ -389,6 +397,12 @@ struct LinkSession {
     const tsb::TsbHeader h = reader.header();
     if (!checkVersion(h) || (!deskActive && maybePauseEvent(h))) return;
     lastRxAt = io->now();
+    if (state == State::Streaming && h.type == watch::T_WATCH_RPC_REQ) {
+      watchRpc.onRequestFrame(reader.payload(), reader.payloadLength(), watch::dispatchRequest);
+      reader.noteDecode(tsb::DecodeResult::Ok);
+      reader.consumeFrame();
+      return;
+    }
     if (h.type == tsb::T_WELCOME && deskReceiver && deskReceiver->enabled()) {
       if (state != State::Connect) { teardown("duplicate welcome"); return; }
       desk::wire::Welcome welcome;
@@ -537,10 +551,14 @@ struct LinkSession {
     const bool wifiLost = io->takeWifiDisconnect();
     if (wifiLost || !io->wifiConnected()) {
       if (state != State::Idle) teardown("wifi lost");
+      else if (retryPending && io->now() - retryStartedAt >= retryDelayMs) retryPending = false;
       return;
     }
     if (state == State::Idle) {
-      if ((int32_t)(io->now() - nextAttemptAt) >= 0) attemptConnect();
+      if (!retryPending || io->now() - retryStartedAt >= retryDelayMs) {
+        retryPending = false;
+        attemptConnect();
+      }
       return;
     }
     if (state == State::Connecting) {
@@ -562,6 +580,9 @@ struct LinkSession {
       if (state == State::Idle) return;
     }
     maybeSendAck();
+    if (state == State::Streaming) {
+      watchRpc.pumpOutput(*this);
+    }
     if (state != State::Idle && deskActive && !deskReceiver->output(*this)) {
       teardown("desk report/clock recovery"); return;
     }

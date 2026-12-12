@@ -107,7 +107,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
             async def stop(self):
                 self.stops.append({'forcedKill': False, 'exitCode': 1})
 
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as temporary:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as temporary:
             root = Path(temporary)
             assembly = root / 'synthetic.jar'
             assembly.write_bytes(b'synthetic artifact, never launched')

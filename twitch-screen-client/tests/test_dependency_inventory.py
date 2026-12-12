@@ -27,7 +27,7 @@ class DependencyInventoryTests(unittest.TestCase):
         return wheel
 
     def test_exact_wheel_and_notice_hash_with_explicit_scope_limits(self):
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'], prefix='cd-') as directory:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'), prefix='cd-') as directory:
             root = Path(directory)
             self.fixture(root)
             report = inventory.inspect(root, root)
@@ -41,7 +41,7 @@ class DependencyInventoryTests(unittest.TestCase):
                              hashlib.sha256(b'Synthetic fixture notice\n').hexdigest())
 
     def test_tampered_wheel_never_inherits_locked_metadata(self):
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'], prefix='cd-') as directory:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'), prefix='cd-') as directory:
             root = Path(directory)
             wheel = self.fixture(root)
             with wheel.open('ab') as stream:
@@ -50,7 +50,7 @@ class DependencyInventoryTests(unittest.TestCase):
                 inventory.inspect(root, root)
 
     def test_version_mismatch_fails_and_missing_notice_remains_pending(self):
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'], prefix='cd-') as directory:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'), prefix='cd-') as directory:
             root = Path(directory)
             self.fixture(root, metadata_version='2.0')
             with self.assertRaisesRegex(ValueError, 'metadata differs'):

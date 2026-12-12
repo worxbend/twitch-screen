@@ -56,9 +56,12 @@ def exchange(port, path, method="GET", body=None, headers=(), context=None, auth
         head = f"{method} {path} HTTP/1.1\r\n" + "".join(f"{name}: {value}\r\n" for name, value in lines)
         connection.sendall(head.encode() + b"\r\n" + payload)
         response = http.client.HTTPResponse(connection)
-        response.begin()
-        data = response.read(1024 * 1024)
-        return response.status, data
+        try:
+            response.begin()
+            data = response.read(1024 * 1024)
+            return response.status, data
+        finally:
+            response.close()
     finally:
         connection.close()
 
@@ -107,7 +110,7 @@ def main():
                     raise RuntimeError("Current Compose relay did not become ready") from None
                 time.sleep(0.2)
         container = run("ps", "-q", "private-https", capture=True).stdout.strip()
-        with tempfile.TemporaryDirectory(prefix="relay-https-smoke-", dir=os.environ["TMPDIR"]) as directory:
+        with tempfile.TemporaryDirectory(prefix="relay-https-smoke-", dir=os.environ.get("TMPDIR")) as directory:
             certificate = Path(directory) / "root.crt"
             while True:
                 copied = subprocess.run(["docker", "cp", container + ":/data/caddy/pki/authorities/local/root.crt",

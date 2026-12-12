@@ -1,6 +1,6 @@
 # 🩺 When the tiny circle has opinions
 
-> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress and durable desired display intent are mounted. Complete DESK delivery, admin and runtime-channel behavior remain pending.
+> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress, default-relay DESK negotiation, runtime-monitoring APIs, and admin snapshot/SSE/panel are mounted; complete default-target/provider/physical acceptance remains pending.
 
 [← Guidebook](../README.md) · [Device use](device-use.md) · [Relay setup](relay-setup.md)
 
@@ -16,7 +16,7 @@ Work from the first layer that fails: **power → display → Wi-Fi → relay TC
 | CONNECTING never ends | [Connection and networking](#connection-and-networking) |
 | Device disconnects repeatedly | [Connection log decoder](#connection-log-decoder) |
 | OFFLINE while the channel is live | [Twitch and telemetry](#twitch-and-telemetry) |
-| API returns 401 or startup refuses to run | [Management authentication](#management-authentication) |
+| API returns 403/415 or startup rejects auth settings | [Private HTTP boundary and obsolete auth](#management-authentication) |
 | Missing, delayed or shortened notifications | [Cards and replay](#cards-and-replay) |
 | Enclosure or USB cable does not fit | [Printed parts and assembly](#printed-parts-and-assembly) |
 
@@ -73,7 +73,7 @@ The expected palette is near-black `#0E0E10`, purple `#9146FF`, red LIVE `#EB040
 
 The current renderer already uses swapped RGB565. Adding `tft.setSwapBytes(true)` as a second fix can swap the bytes twice. Confirm the checked-out implementation before applying advice from an old experiment or another TFT_eSPI project.
 
-The current port uses one aligned **19,200-byte** draw buffer and synchronous partial flushes. Older project notes describe other buffer layouts. Use [lv_port.cpp](../../twitch-screen-firmware/src/lv_port.cpp) as the current implementation reference.
+The current port uses one aligned **3,840-byte** draw buffer (240 × 8 lines × 2 bytes) and synchronous partial flushes. Older project notes describe other buffer layouts. Use [lv_port.cpp](../../twitch-screen-firmware/src/lv_port.cpp) as the current implementation reference.
 
 Fine diagonal lines visible only in a camera photo can be camera/display moiré. Compare with what your eyes see before treating the photo pattern as corrupted pixels.
 
@@ -123,22 +123,19 @@ The complete refusal-code contract is in [TSB/3 §6.7](../../twitch-screen-firmw
 
 ## Management authentication
 
-### Relay refuses to start without credentials
+### Relay refuses to start with `RELAY_HTTP_AUTH_*` errors
 
-Every mode, including `simulated`, needs a management Bearer token or complete Basic credentials. Follow [relay setup](relay-setup.md). A partial Basic configuration or malformed password verifier can reject startup even when other settings look correct.
+Management authentication was intentionally removed. Any nonempty obsolete `RELAY_HTTP_AUTH_*` environment variable or old `http.auth` HOCON setting fails startup. Unset those variables and remove them from `.env` or external HOCON files, then rely on loopback binding or trusted LAN/VPN/firewall isolation (see [migration](migration.md) and [relay setup](relay-setup.md)).
 
-### HTTP 401 from `/status`, `/devices` or notification injection
+### HTTP 403 or 415 from `/status`, `/devices`, or management writes
 
-Use the same credential configured in the running relay. A new terminal does not automatically inherit an export from another one. Generating a new token only in the client terminal will not match the already running server.
-
-For a Bearer installation, from a shell containing the existing token:
+Management requests require no `Authorization` header (and supplying one confers no privilege). Instead, the private-network boundary enforces allowed `Host` / `Origin` / Fetch Metadata headers (`403 browser_boundary_rejected`) and requires `-H 'Content-Type: application/json'` on non-callback `POST`/`PUT`/`PATCH` requests (`415 unsupported_media_type`).
 
 ```sh
-curl --fail-with-body http://127.0.0.1:8080/api/v1/status \
-  -H "Authorization: Bearer $RELAY_HTTP_AUTH_API_TOKEN"
+curl --fail-with-body http://127.0.0.1:8080/api/v1/status
 ```
 
-Use HTTPS or a trusted local connection for administration; the display's TCP connection uses a different protocol and does not accept this HTTP header.
+Use HTTPS or a trusted local connection for administration; the display's TCP connection uses a different protocol and is isolated from HTTP.
 
 ## Twitch and telemetry
 
@@ -148,7 +145,7 @@ First confirm simulated events work on the display. Then check the relay mode, c
 
 ### Viewer count works, follower or subscriber count does not
 
-Different upstream calls need different grants and channel roles. A missing metric does not establish that the whole relay is disconnected. Inspect `/api/v1/twitch/authorization` and status using your management credential, then compare the granted scopes/account with the [Twitch setup guide](twitch-app-setup.md).
+Different upstream calls need different grants and channel roles. A missing metric does not establish that the whole relay is disconnected. Inspect `/api/v1/twitch/authorization` and `/api/v1/status` over your trusted private listener, then compare the granted scopes/account with the [Twitch setup guide](twitch-app-setup.md).
 
 ### OAuth redirect fails
 

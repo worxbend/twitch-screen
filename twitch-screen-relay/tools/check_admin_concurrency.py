@@ -82,7 +82,7 @@ def run(assembly: Path, evidence: Path, browser_executable=None, native=None):
             if not stop.is_set():
                 failures.append(repr(error))
 
-    with tempfile.TemporaryDirectory(prefix='relay-admin-concurrency-', dir=os.environ['TMPDIR']) as temporary:
+    with tempfile.TemporaryDirectory(prefix='relay-admin-concurrency-', dir=os.environ.get('TMPDIR')) as temporary:
         runtime = Path(temporary)
         env = {key: value for key, value in os.environ.items() if not key.startswith('RELAY_')}
         env.update(RELAY_TWITCH_MODE='disabled', RELAY_TWITCH_CHANNEL='', RELAY_HTTP_HOST='127.0.0.1',

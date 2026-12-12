@@ -22,7 +22,7 @@ This firmware turns a classic ESP32 DevKit V1 and Waveshare GC9A01 LCD into an a
 
 ## ✨ What runs on the screen
 
-- A self-contained **Generic** Picsum/Kyiv-weather screensaver with five-second slides, independent of the relay; see [connectivity, public services and WROOM limits](../docs/guides/standalone-generic.md).
+- A self-contained vector **Smartwatch** view (`clock`, `weather`, `sensors`, `combined` faces) with configurable themes (`obsidian`, `solar`, `emerald`, `crimson`, `violet`, `mono`, `custom`), PWM backlight brightness, Chillmate Prometheus indoor `/metrics`, selectable weather providers, UAH/USD exchange rates, NVS persistence, an on-device **AIP-136 HTTP server** (`:80`), and full **TCP link config parity** (`0x2D`/`0x07`); see [standalone-generic.md](../docs/guides/standalone-generic.md).
 - Colorful instrument-style **Weather** and **CPU** dashboards, selectable through the relay admin; see [widget visuals and gauge meanings](../docs/guides/widgets.md).
 - Red-yellow breathing gas when Wi-Fi/internet is unavailable, with distinct connectivity messages, plus linked **OFFLINE** and **LIVE** Twitch states.
 - Viewer count, stream uptime, follower/subscriber totals and observed chat total.
@@ -30,7 +30,7 @@ This firmware turns a classic ESP32 DevKit V1 and Waveshare GC9A01 LCD into an a
 - Automatic retries and bounded replay after connection interruptions.
 - Custom INFO, MESSAGE, WARNING and ALERT cards supplied by the relay.
 
-The current build has no touch/menu input, on-device provisioning, PWM brightness setting or OTA updater. Wi-Fi and relay settings are compiled in; USB is the update path. [Daily use](../docs/guides/device-use.md) explains timing, ASCII text support and recovery limits.
+The firmware exposes an on-device AIP-136 JSON server on port `80` and accepts matching updates over the relay TCP link, persisted in NVS (with PWM backlight dimming on `GPIO15`). Configure both relay Twitch monitoring and ESP32 watch settings via the Admin Panel or `twitch-screen-ctl`. Wi-Fi credentials remain compiled in via `credentials.h`. [Daily use](../docs/guides/device-use.md) explains timing, ASCII text support and recovery limits.
 
 ## DESK implementation status
 

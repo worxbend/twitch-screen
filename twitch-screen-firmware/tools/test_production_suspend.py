@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import socket
 import subprocess
@@ -186,7 +187,7 @@ def run(args):
     os.umask(0o077)
     assert not (ROOT / '.agent-workflow/STOP').exists()
     args.evidence.mkdir(parents=True, exist_ok=True)
-    scratch = Path(tempfile.mkdtemp(prefix='firmware-process-suspend-', dir=os.environ['TMPDIR']))
+    scratch = Path(tempfile.mkdtemp(prefix='firmware-process-suspend-', dir=os.environ.get('TMPDIR')))
     ports = []
     while len(ports) < 2:
         with socket.socket() as sock:
@@ -257,27 +258,31 @@ def run(args):
                     elif stage == 'pending' and r['event'] == 'device_report_written' and r['pending'] == 2:
                         peer.send_signal(signal.SIGSTOP)
                         stopped = True
-                        pid, status = os.waitpid(peer.pid, os.WUNTRACED)
-                        assert pid == peer.pid and os.WIFSTOPPED(status), 'Owned peer did not stop'
-                        fixture['stoppedSignal'] = os.WSTOPSIG(status)
-                        stopped_ns = time.monotonic_ns()
-                        stop_at = stopped_ns / 1000000000
-                        fixture['pauseTiming'] = dict(launchBeforeNs=launch_before_ns, stoppedNs=stopped_ns,
-                                                      anchorRecordIndex=len(records) - 1,
-                                                      anchorDeviceMs=r['observedDeviceMs'])
-                        request('twitch/monitoring', dict(mode='simulated', channel='synthetic'), 'PATCH')
-                        fixture['finalMonitoring'] = request('twitch/monitoring', dict(mode='disabled'), 'PATCH')
-                        fixture['finalDisplay'] = request('display', dict(twitchDisplayEnabled=False, preferredDashboard='weather'), 'PATCH')
-                        # A real finite stop is intentional: do not fake local clock values.
-                        while time.monotonic() - stop_at < 61.1:
-                            assert not (ROOT / '.agent-workflow/STOP').exists()
-                            time.sleep(max(0, min(.2, 61.1 - (time.monotonic() - stop_at))))
-                        fixture['finalCpu'] = request('cpu'); fixture['finalWeather'] = request('weather')
-                        fixture['monitorReadback'] = request('twitch/monitoring')
-                        resume_before_ns = time.monotonic_ns()
-                        fixture['pausedMs'] = (resume_before_ns - stopped_ns) // 1000000
-                        peer.send_signal(signal.SIGCONT); stopped = False
-                        fixture['pauseTiming'].update(resumeBeforeNs=resume_before_ns, resumeAfterNs=time.monotonic_ns())
+                        try:
+                            pid, status = os.waitpid(peer.pid, os.WUNTRACED)
+                            assert pid == peer.pid and os.WIFSTOPPED(status), 'Owned peer did not stop'
+                            fixture['stoppedSignal'] = os.WSTOPSIG(status)
+                            stopped_ns = time.monotonic_ns()
+                            stop_at = stopped_ns / 1000000000
+                            fixture['pauseTiming'] = dict(launchBeforeNs=launch_before_ns, stoppedNs=stopped_ns,
+                                                          anchorRecordIndex=len(records) - 1,
+                                                          anchorDeviceMs=r['observedDeviceMs'])
+                            request('twitch/monitoring', dict(mode='simulated', channel='synthetic'), 'PATCH')
+                            fixture['finalMonitoring'] = request('twitch/monitoring', dict(mode='disabled'), 'PATCH')
+                            fixture['finalDisplay'] = request('display', dict(twitchDisplayEnabled=False, preferredDashboard='weather'), 'PATCH')
+                            # A real finite stop is intentional: do not fake local clock values.
+                            while time.monotonic() - stop_at < 61.1:
+                                assert not (ROOT / '.agent-workflow/STOP').exists()
+                                time.sleep(max(0, min(.2, 61.1 - (time.monotonic() - stop_at))))
+                            fixture['finalCpu'] = request('cpu'); fixture['finalWeather'] = request('weather')
+                            fixture['monitorReadback'] = request('twitch/monitoring')
+                            resume_before_ns = time.monotonic_ns()
+                            fixture['pausedMs'] = (resume_before_ns - stopped_ns) // 1000000
+                            peer.send_signal(signal.SIGCONT); stopped = False
+                            fixture['pauseTiming'].update(resumeBeforeNs=resume_before_ns, resumeAfterNs=time.monotonic_ns())
+                        finally:
+                            if stopped and peer.poll() is None:
+                                peer.send_signal(signal.SIGCONT); stopped = False
                         stage = 'recover'
                     elif stage == 'recover' and r['event'] == 'device_report_written' and r['connection'] != next(x['connection'] for x in records if x['event'] == 'desk_ready'):
                         fixture['finalEpisode'] = r['twitchEpisode']
@@ -296,11 +301,21 @@ def run(args):
         if peer is not None and peer.poll() is None:
             if stopped:
                 peer.send_signal(signal.SIGCONT)
-            peer.terminate(); peer.wait(timeout=5)
+            peer.terminate()
+            try:
+                peer.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                peer.kill()
+                peer.wait(timeout=5)
         if relay is not None:
             if relay.poll() is None:
                 relay.terminate()
-            relay.wait(timeout=30)
+            try:
+                relay.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                relay.kill()
+                relay.wait(timeout=5)
+        shutil.rmtree(scratch, ignore_errors=True)
         closed = []
         for port in ports:
             with socket.socket() as sock:

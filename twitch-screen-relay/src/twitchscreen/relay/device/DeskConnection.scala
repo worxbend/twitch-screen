@@ -33,13 +33,14 @@ private[device] final class DeskConnection(
     if !stopping then
       val identity = greeting.identity
       delivery.update(DeskProjection.display(snapshot, identity), now())
-      if snapshot.weather.get.revision > weatherRevision then
-        pendingWeather = Some(DeskProjection.weather(snapshot, identity))
-        weatherRevision = snapshot.weather.get.revision
-      if snapshot.cpu.get.revision > cpuRevision then
-        pendingCpu = Some(DeskProjection.cpu(snapshot, identity))
-        cpuRevision = snapshot.cpu.get.revision
-      delivery.update(DeskProjection.stats(snapshot, identity))
+      if !delivery.isClosed then
+        if snapshot.weather.get.revision > weatherRevision then
+          pendingWeather = Some(DeskProjection.weather(snapshot, identity))
+          weatherRevision = snapshot.weather.get.revision
+        if snapshot.cpu.get.revision > cpuRevision then
+          pendingCpu = Some(DeskProjection.cpu(snapshot, identity))
+          cpuRevision = snapshot.cpu.get.revision
+        delivery.update(DeskProjection.stats(snapshot, identity))
       changed()
 
   def offer(value: DeskDelivery.Ordered): Boolean = synchronized:
@@ -123,7 +124,7 @@ private[device] final class DeskConnection(
       if code == 0x29 then cpuSentAt = now()
     // Complete flush may commit a newer deferred report; retain its original receipt time.
     lastReportAt = delivery.reportAcceptedAt
-    if !success || delivery.isClosed then
+    if !success || (delivery.isClosed && finalFrame.isEmpty) then
       stopping = true
       closeTransport()
     notifyAll()
@@ -140,7 +141,7 @@ private[device] final class DeskConnection(
     DeskObservation(delivery.report, delivery.reportAcceptedAt, delivery.observation(nowMs), delivery.pendingCount, Some(pressure))
 
   private def flushSources(sampled: Long): Unit =
-    if completedGreeting >= 6 then
+    if completedGreeting >= 6 && !delivery.isClosed then
       if pendingWeather.isDefined && sampled >= weatherSentAt + 200 then
         delivery.update(pendingWeather.get)
         pendingWeather = None
@@ -151,7 +152,7 @@ private[device] final class DeskConnection(
   private def changed(): Unit =
     notifyAll()
     observationChanged()
-    if delivery.isClosed then closeTransport()
+    if delivery.isClosed && finalFrame.isEmpty then closeTransport()
   private def closeTransport(): Unit =
     try transport.close()
     catch case _: IOException => ()

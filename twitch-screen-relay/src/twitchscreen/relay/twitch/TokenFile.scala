@@ -24,7 +24,7 @@ private[twitch] final class TokenFile(path: Path):
   def load(): Either[String, Option[UserToken]] =
     try
       cleanupStaging()
-      if !Files.exists(path) then Right(None)
+      if !Files.exists(path, LinkOption.NOFOLLOW_LINKS) then Right(None)
       else if !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) then Left(s"$path is not a regular token file")
       else if posix && !OwnerPermissions.containsAll(Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS)) then
         Left(s"$path must be accessible only by its owner")
@@ -33,8 +33,8 @@ private[twitch] final class TokenFile(path: Path):
         if bytes.length > MaxBytes then Left(s"$path exceeds the token file size limit")
         else Right(Some(readFromArray[Stored](bytes).toToken))
     catch
-      case error: IOException     => Left(s"could not read $path: ${error.getClass.getSimpleName}")
-      case _: JsonReaderException => Left(s"$path is not a token file")
+      case error: IOException                                  => Left(s"could not read $path: ${error.getClass.getSimpleName}")
+      case _: (JsonReaderException | IllegalArgumentException) => Left(s"$path is not a token file")
 
   def save(token: UserToken): Unit =
     Option(path.toAbsolutePath.getParent).foreach(Files.createDirectories(_).discard)
@@ -84,7 +84,13 @@ private[twitch] object TokenFile:
       userId: String,
       login: String
   ):
-    def toToken: UserToken = UserToken(Sensitive(accessToken), Sensitive(refreshToken), expiresAt, scopes, userId, login)
+    def toToken: UserToken =
+      require(
+        accessToken != null && refreshToken != null && expiresAt != null &&
+          scopes != null && !scopes.contains(null) && userId != null && login != null,
+        "incomplete token file"
+      )
+      UserToken(Sensitive(accessToken), Sensitive(refreshToken), expiresAt, scopes, userId, login)
 
   private object Stored:
     given JsonValueCodec[Stored] = JsonCodecMaker.make

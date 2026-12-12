@@ -1,6 +1,6 @@
 # ⚡ Configure, build and flash the firmware
 
-> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress and durable desired display intent are mounted. Complete DESK delivery, admin and runtime-channel behavior remain pending.
+> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress, default-relay DESK negotiation, runtime-monitoring APIs, and admin snapshot/SSE/panel are mounted; complete default-target/provider/physical acceptance remains pending.
 
 [← Guidebook](../README.md) · [Build the device](device-build.md) · [Use the device →](device-use.md)
 
@@ -22,7 +22,6 @@ Finish and stop any earlier tutorial instance first, using its shutdown step, so
 
 ```sh
 cd twitch-screen-relay
-export RELAY_HTTP_AUTH_API_TOKEN="$(openssl rand -hex 32)"
 RELAY_HTTP_HOST=127.0.0.1 RELAY_HTTP_PORT=8080 \
   RELAY_DEVICE_HOST=0.0.0.0 RELAY_DEVICE_PORT=8099 \
   RELAY_TWITCH_MODE=simulated ./mill run
@@ -177,12 +176,14 @@ Press EN/reset after opening the monitor to see startup. Look for these source-d
 
 ```text
 [app] reset reason=...
-[display] synchronous RGB565 buffer=19200 B
+[display] synchronous RGB565 buffer=3840 B
+[app] desk runtime=ready
 [link] connecting...
 [link] connected
-[link] hello sent, last_seq=0 caps=0x07
 [link] welcomed: ...
 ```
+
+(Classic-only builds without DESK initialization log `[link] hello sent, last_seq=0 caps=0x07` before `welcomed`.)
 
 The display first renders **CONNECTING**, then shows the relay's current live/offline state. Simulated mode produces cards without Twitch credentials. A failed connection logs a reason and retries automatically.
 

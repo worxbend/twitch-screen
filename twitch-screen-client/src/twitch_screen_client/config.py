@@ -36,7 +36,15 @@ class Config:
 
 
 def default_path():
-    return Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'twitch-screen-client/config.toml'
+    xdg = os.environ.get('XDG_CONFIG_HOME', '')
+    if xdg and os.path.isabs(xdg):
+        base = Path(xdg)
+    else:
+        try:
+            base = Path.home() / '.config'
+        except RuntimeError:
+            raise ConfigError('unable to resolve user configuration directory') from None
+    return base / 'twitch-screen-client/config.toml'
 
 
 def load(path):
@@ -54,12 +62,13 @@ def parse(data):
     if not all(key in data for key in ('relay_url', 'source_id')):
         raise ConfigError('relay_url and source_id are required')
     url = data['relay_url']
-    if not isinstance(url, str) or any(ord(c) <= 32 or c == '\\' for c in url):
+    if not isinstance(url, str) or any(ord(c) <= 32 or 0x7f <= ord(c) <= 0x9f or c == '\\' for c in url):
         raise ConfigError('invalid relay_url')
     try:
         parsed = urlsplit(url)
         port = parsed.port
         if (parsed.scheme not in ('http', 'https') or not parsed.hostname or
+                '%' in parsed.hostname or parsed.netloc.endswith(':') or
                 parsed.username is not None or parsed.password is not None or
                 parsed.path not in ('', '/') or parsed.query or parsed.fragment or
                 '?' in url or '#' in url or (port is not None and not 1 <= port <= 65535)):

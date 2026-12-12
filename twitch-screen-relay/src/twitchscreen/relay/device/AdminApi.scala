@@ -74,13 +74,16 @@ final class AdminApi private[relay] (hub: DeviceHub, monitoring: MonitoringContr
     var epoch = initial.publication.relayEpoch
     var revision = initial.revision
     var lastSnapshotNanos = 0L
+    var sentFirst = false
     var heartbeatNanos = System.nanoTime()
     def send(bytes: Array[Byte], event: String, id: String): Unit =
-      val remaining = 250000000L - (System.nanoTime() - lastSnapshotNanos)
-      if remaining > 0 then java.util.concurrent.TimeUnit.NANOSECONDS.sleep(remaining)
+      if sentFirst then
+        val remaining = 250000000L - (System.nanoTime() - lastSnapshotNanos)
+        if remaining > 0 then java.util.concurrent.TimeUnit.NANOSECONDS.sleep(remaining)
       val frame = ServerSentEvent(data = Some(String(bytes, UTF_8)), eventType = Some(event), id = Some(id), retry = Some(1000))
       emit(Chunk.fromArray((frame.toString + "\n\n").getBytes(UTF_8)))
       lastSnapshotNanos = System.nanoTime()
+      sentFirst = true
     try
       send(first, "snapshot", s"${AdminSnapshot.hex(epoch)}:$revision")
       while !subscription.isClosed do

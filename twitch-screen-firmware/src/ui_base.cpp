@@ -1,6 +1,7 @@
 #include "ui_base.h"
 #include "ui_idle.h"
 #include "ui_common.h"
+#include "watch_service.h"
 
 namespace {
 BaseView base;
@@ -114,8 +115,8 @@ void BaseView::build(uint32_t seed) {
   if (built_) return;
   uiIdleBuild();
   orbit_.build(lv_screen_active(), seed);
-  // Keep legacy orbit container/report semantics; Generic owns its visible content.
-  generic_.build(orbit_.root());
+  // Keep legacy orbit container/report semantics; WatchView owns its visible smartwatch faces.
+  watch_.build(orbit_.root());
   buildTelemetry(weather_);
   cpu_.cpuIcon = true;
   buildTelemetry(cpu_);
@@ -192,8 +193,9 @@ void BaseView::renderCpu(TelemetryView &view, const desk::wire::State &state) {
   setStaticLabel(view.secondary, view.secondaryText, "");
 }
 void BaseView::destroy() {
-  generic_.destroy();
+  watch_.destroy();
   orbit_.destroy();
+  uiIdleDestroy();
   if (weather_.root) lv_obj_delete(weather_.root);
   if (cpu_.root) lv_obj_delete(cpu_.root);
   weather_ = {}; cpu_ = {};
@@ -202,6 +204,7 @@ void BaseView::destroy() {
 void BaseView::apply(desk::Selection selection, const desk::wire::State &weather,
                      const desk::wire::State &cpu) {
   selected_ = selection.base;
+  watch::updateRelayWeather(weather);
   if (built_ && selected_ == desk::Base::Weather) renderWeather(weather_, weather);
   if (built_ && selected_ == desk::Base::Cpu) renderCpu(cpu_, cpu);
   visibility();
@@ -219,6 +222,6 @@ void BaseView::visibility() {
   orbit_.setDisconnected(selected_ == desk::Base::DisconnectedOrbit);
   orbit_.setVisible(visible && (selected_ == desk::Base::ConnectedOrbit ||
                                selected_ == desk::Base::DisconnectedOrbit));
-  generic_.setVisible(visible && (selected_ == desk::Base::ConnectedOrbit ||
-                                 selected_ == desk::Base::DisconnectedOrbit));
+  watch_.setVisible(visible && (selected_ == desk::Base::ConnectedOrbit ||
+                                selected_ == desk::Base::DisconnectedOrbit));
 }

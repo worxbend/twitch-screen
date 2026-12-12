@@ -1,0 +1,59 @@
+# Example declarative profile for twitch-screen-ctl
+# Apply via relay (configures BOTH relay Twitch/dashboard + device watch over TCP):
+#   twitch-screen-ctl --relay http://127.0.0.1:8080 profile apply desk-profile.example.toml
+# Or apply directly over LAN to the ESP32:
+#   twitch-screen-ctl --device http://<esp32-ip> profile apply desk-profile.example.toml
+
+[relay.display]
+preferredDashboard = "generic"
+twitchDisplayEnabled = true
+
+[relay.twitch]
+mode = "live"
+channel = "worxbend"
+
+[watch.display]
+mode = "combined"
+theme = "obsidian"
+brightness = 90
+rotationSeconds = 0
+units = "metric"
+
+[watch.clock]
+timezone = "EET-2EEST,M3.5.0/3,M10.5.0/4"
+use24h = true
+showSeconds = true
+ntpServer = "pool.ntp.org"
+
+[watch.weather]
+provider = "open_meteo"
+latitude = 50.4547
+longitude = 30.5238
+city = "Kyiv"
+refreshSeconds = 300
+
+[watch.sensors]
+enabled = true
+provider = "chillmate_prometheus"
+url = "http://chillmate.local/metrics"
+sensorName = "living-room"
+sensorMac = ""
+refreshSeconds = 30
+
+[watch.exchange_rate]
+provider = "monobank"
+refreshSeconds = 900
+
+[watch.relay]
+enabled = true
+host = ""
+port = 0
+
+[watch.custom_theme]
+bg = "#000000"
+surface = "#12161C"
+primary = "#20DDF2"
+secondary = "#23E88B"
+accent = "#FFBC35"
+text = "#F5F7FA"
+muted = "#7E8B99"

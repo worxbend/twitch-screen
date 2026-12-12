@@ -79,7 +79,7 @@ class FailureTests(unittest.IsolatedAsyncioTestCase):
                 deadline = boottime_ms() - 1
                 outcome = await delivery.upload(delivery.exchanges[0], 'POST', '/api/v1/notifications',
                     FIXTURES['notification_bodyless'], deadline)
-                self.assertEqual(outcome, 'retry')
+                self.assertEqual(outcome, 'expired')
                 self.assertFalse(any(method == 'POST' for method, _, _ in relay.requests))
                 deadline = boottime_ms() + 60000
                 relay.mode = 'limited'
@@ -130,7 +130,7 @@ class FullChildTests(unittest.IsolatedAsyncioTestCase):
     async def test_actual_child_notify_to_http_cpu_and_normal_daemon_delivery(self):
         async with PrivateBus() as bus, Relay() as relay:
             relay.mode = getattr(self, 'relay_mode', 'normal')
-            with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'], prefix='cf-') as directory:
+            with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'), prefix='cf-') as directory:
                 root = Path(directory)
                 root.chmod(0o700)
                 config = root / 'config.toml'

@@ -11,7 +11,7 @@ from twitch_screen_client.runtime import write_status
 
 class StatusWriterTests(unittest.TestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'], prefix='csw-')
+        directory = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'), prefix='csw-')
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.root.chmod(0o700)

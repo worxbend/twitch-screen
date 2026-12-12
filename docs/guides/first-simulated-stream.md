@@ -11,14 +11,14 @@ keywords:
 
 # Your first simulated stream
 
-> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress and durable desired display intent are mounted. Complete DESK delivery, admin and runtime-channel behavior remain pending.
+> Desk-update migration notice: management Basic/Bearer instructions in older checkouts are obsolete. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress, default-relay DESK negotiation, runtime-monitoring APIs, and admin snapshot/SSE/panel are mounted; complete default-target/provider/physical acceptance remains pending.
 
 Welcome! This tutorial is for someone who can run commands in a terminal and wants to understand what the relay does before wiring a display or registering a Twitch application. You do not need an ESP32, Twitch account, Docker, or Scala knowledge.
 
 By the end, you will understand how to:
 
 - Start a local stream simulation without Twitch credentials.
-- Distinguish public health information from protected management information.
+- Distinguish liveness health checks from richer management status endpoints on the loopback listener.
 - Observe the difference between stream statistics and notification cards.
 - Publish a card and identify where an ESP32 joins the pipeline.
 
@@ -57,14 +57,10 @@ The [development guide](development.md) lists the build and verification command
 The relay normally takes observations from Twitch. In `simulated` mode, a fixed script supplies those observations to the same downstream code. Let's start it in terminal 1 and leave it running.
 
 ```sh
-test -f .env.tutorial || (umask 077; openssl rand -hex 32 > .env.tutorial)
-export RELAY_HTTP_AUTH_API_TOKEN="$(cat .env.tutorial)"
 RELAY_HTTP_HOST=127.0.0.1 RELAY_DEVICE_HOST=127.0.0.1 \
   RELAY_TWITCH_MODE=simulated ./mill --no-server run
 ```
 
-- `test` preserves a token file from an earlier tutorial run. When it is absent, the parenthesized command creates a random token with owner-only permissions; `umask` applies only inside those parentheses.
-- `export` reads that token into the shell environment for the relay. It is separate from a Twitch token. The file contains only the token, and its contents are not executed as shell commands.
 - `RELAY_HTTP_HOST` and `RELAY_DEVICE_HOST` bind the HTTP and device listeners to loopback for this local exercise.
 - `RELAY_TWITCH_MODE=simulated` selects the scripted source. `./mill --no-server run` starts the application without a persistent Mill server and displays its logs in this terminal.
 
@@ -80,28 +76,17 @@ Timestamps, thread names, and the API's endpoint count surround these messages. 
 
 ## 2. Ask whether the relay is running
 
-Health tells you that the process can serve HTTP. Status tells you what the relay is doing, and requires the management token. Open **terminal 2**, navigate to this checkout's `twitch-screen-relay` directory, and read the same temporary credential:
-
-```sh
-export RELAY_HTTP_AUTH_API_TOKEN="$(cat .env.tutorial)"
-```
-
-- `export` reads the token created in terminal 1. Shell variables are not shared between terminals, so this step gives the request client the same credential as the relay.
-
-Keep terminal 2 in that directory for the remaining HTTP steps:
+Health tells you that the process can serve HTTP. Status tells you what the relay is doing. Open **terminal 2** on the same loopback host:
 
 ```sh
 curl -fsS http://127.0.0.1:8080/api/v1/health
-curl -sS -i http://127.0.0.1:8080/api/v1/status
-curl -fsS -H "Authorization: Bearer $RELAY_HTTP_AUTH_API_TOKEN" \
-  http://127.0.0.1:8080/api/v1/status | python3 -m json.tool
+curl -fsS http://127.0.0.1:8080/api/v1/status | python3 -m json.tool
 ```
 
-- The first request reads public liveness information. `-f` makes HTTP errors fail the command; `-sS` hides progress while keeping error messages.
-- The second request deliberately omits credentials. `-i` includes the response headers so you can see its HTTP status.
-- The third request supplies the token in the `Authorization` header. The continuation line selects the endpoint, and `python3 -m json.tool` formats its JSON response.
+- The first request reads liveness information. `-f` makes HTTP errors fail the command; `-sS` hides progress while keeping error messages.
+- The second request reads the readiness and component status endpoint, and `python3 -m json.tool` formats its JSON response. No management token is required; keep the listener isolated to loopback or a trusted private network.
 
-The health response is `{"status":"Up"}`. The request without credentials returns **401** with `{"error":"Invalid management credentials"}`. The authenticated response returns **200**, with `twitch.mode` equal to `Simulated`, `twitch.health` equal to `Connected`, and `deviceLink.connectedDevices` equal to `0`.
+The health response is `{"status":"Up"}`. The status response returns **200**, with `twitch.mode` equal to `Simulated`, `twitch.health` equal to `Connected`, and `deviceLink.connectedDevices` equal to `0`.
 
 Notice that `Connected` describes the simulated source. The detail says `synthetic events, no Twitch connection`; no contact with Twitch is needed. A healthy relay can also have no connected screens.
 
@@ -128,17 +113,15 @@ Immediately after startup, `state` is `Live` but viewer, follower, and subscribe
 A notification records something that happened. It has a sequence number and a display duration, while statistics are a replaceable snapshot. Let's inspect the retained notifications and publish one ourselves.
 
 ```sh
-curl -fsS -H "Authorization: Bearer $RELAY_HTTP_AUTH_API_TOKEN" \
-  'http://127.0.0.1:8080/api/v1/notifications?pageSize=5' | python3 -m json.tool
-curl -fsS -H "Authorization: Bearer $RELAY_HTTP_AUTH_API_TOKEN" \
+curl -fsS 'http://127.0.0.1:8080/api/v1/notifications?pageSize=5' | python3 -m json.tool
+curl -fsS \
   -H 'Content-Type: application/json' \
   -d '{"type":"info","title":"Hello round display","body":"This card came through HTTP","ttlMs":8000}' \
   http://127.0.0.1:8080/api/v1/notifications | python3 -m json.tool
 ```
 
-- The first request authenticates and reads the five most recent retained notifications. `pageSize` is the query parameter; the quotes preserve the URL as one shell argument.
-- The next request uses the same authorization header.
-- `Content-Type` identifies the request body as JSON.
+- The first request reads the five most recent retained notifications. `pageSize` is the query parameter; the quotes preserve the URL as one shell argument.
+- `Content-Type` identifies the request body as JSON (required by the private HTTP boundary).
 - `-d` selects POST and supplies an `info` card with an eight-second display duration.
 - The final line selects the notification endpoint and formats the response.
 
@@ -153,12 +136,10 @@ You will also see `chat` records even though the default `RELAY_CHAT_NOTIFICATIO
 Both the simulator and your HTTP request have reached the relay's notification hub. Now inspect the last boundary: the attached devices.
 
 ```sh
-curl -fsS -H "Authorization: Bearer $RELAY_HTTP_AUTH_API_TOKEN" \
-  http://127.0.0.1:8080/api/v1/devices | python3 -m json.tool
+curl -fsS http://127.0.0.1:8080/api/v1/devices | python3 -m json.tool
 ```
 
-- The first line supplies management authorization.
-- The second line reads the current device connections and formats the response.
+- This reads the current device connections and formats the response.
 
 The result is `{"devices":[]}`. The successful POST proves that the relay accepted and retained your card. It does not prove that a physical screen received or displayed it.
 
@@ -189,68 +170,41 @@ This is the same workflow in one place. To replay it from scratch, stop the earl
 ```sh
 git clone https://github.com/worxbend/twitch-screen.git
 cd twitch-screen/twitch-screen-relay
-test -f .env.tutorial || (umask 077; openssl rand -hex 32 > .env.tutorial)
-export RELAY_HTTP_AUTH_API_TOKEN="$(cat .env.tutorial)"
 RELAY_HTTP_HOST=127.0.0.1 RELAY_DEVICE_HOST=127.0.0.1 \
   RELAY_TWITCH_MODE=simulated ./mill --no-server run
 ```
 
 - `git clone` creates the checkout; `cd` enters the runnable relay module directly.
-- `test` preserves an existing tutorial token; the parenthesized command creates a private random token when absent.
-- `export` loads that token for the relay.
 - The final two lines bind both listeners to loopback and start the simulated source in the foreground.
 
-Wait for the management startup message. Open terminal 2 in the same parent directory where you cloned the repository, then run:
+Wait for the management startup message. Open terminal 2, then run:
 
 ```sh
-cd twitch-screen/twitch-screen-relay
-export RELAY_HTTP_AUTH_API_TOKEN="$(cat .env.tutorial)"
 curl -fsS http://127.0.0.1:8080/api/v1/health
-curl -sS -i http://127.0.0.1:8080/api/v1/status
-curl -fsS -H "Authorization: Bearer $RELAY_HTTP_AUTH_API_TOKEN" \
-  http://127.0.0.1:8080/api/v1/status | python3 -m json.tool
+curl -fsS http://127.0.0.1:8080/api/v1/status | python3 -m json.tool
 curl -fsS http://127.0.0.1:8080/api/v1/stats | python3 -m json.tool
 sleep 35
 curl -fsS http://127.0.0.1:8080/api/v1/stats | python3 -m json.tool
-curl -fsS -H "Authorization: Bearer $RELAY_HTTP_AUTH_API_TOKEN" \
-  'http://127.0.0.1:8080/api/v1/notifications?pageSize=5' | python3 -m json.tool
-curl -fsS -H "Authorization: Bearer $RELAY_HTTP_AUTH_API_TOKEN" \
+curl -fsS 'http://127.0.0.1:8080/api/v1/notifications?pageSize=5' | python3 -m json.tool
+curl -fsS \
   -H 'Content-Type: application/json' \
   -d '{"type":"info","title":"Hello round display","body":"This card came through HTTP","ttlMs":8000}' \
   http://127.0.0.1:8080/api/v1/notifications | python3 -m json.tool
-curl -fsS -H "Authorization: Bearer $RELAY_HTTP_AUTH_API_TOKEN" \
-  http://127.0.0.1:8080/api/v1/devices | python3 -m json.tool
+curl -fsS http://127.0.0.1:8080/api/v1/devices | python3 -m json.tool
 ```
 
-- `cd` selects the same module; `export` gives this second terminal the server's token.
-- The health request checks public liveness. The first status request deliberately omits authentication; the second supplies the Bearer token.
+- The health request checks liveness; the status request inspects readiness and component state.
 - The two statistics requests surround a 35-second observation interval.
-- The first notification request lists recent records. The second authenticates, declares JSON, posts an eight-second info card, and formats its assigned record.
+- The first notification request lists recent records. The second declares JSON, posts an eight-second info card, and formats its assigned record.
 - The final request inspects connected devices. Each `python3 -m json.tool` formats the preceding JSON response.
 
-Expect public health `Up`, unauthenticated status `401`, authenticated status `200`, changing simulated statistics, a newly assigned notification sequence, and an empty device list. No physical screen is required. Finish with the next section's Ctrl+C and token cleanup steps.
+Expect health `Up`, status `200`, changing simulated statistics, a newly assigned notification sequence, and an empty device list. No physical screen is required. Finish with the next section's Ctrl+C shutdown step.
 
 </details>
 
 ## 6. Stop the simulation and understand reset
 
-The relay's recent cards, statistics, activity, and alerts live in memory. Press **Ctrl+C in terminal 1** and wait for the relay to exit. Then clear that terminal's credential:
-
-```sh
-unset RELAY_HTTP_AUTH_API_TOKEN
-```
-
-- `unset` removes the temporary credential from terminal 1 after the relay stops.
-
-In terminal 2, remove the tutorial credential file and clear its copy of the token:
-
-```sh
-rm .env.tutorial
-unset RELAY_HTTP_AUTH_API_TOKEN
-```
-
-- `rm` removes the temporary token file used by this walkthrough.
-- `unset` removes the token from terminal 2's environment.
+The relay's recent cards, statistics, activity, and alerts live in memory. Press **Ctrl+C in terminal 1** and wait for the relay to exit.
 
 The listeners close. Restarting the simulator starts its scripts, counters, and in-memory history again; there is no reset HTTP endpoint.
 
@@ -261,7 +215,7 @@ A device reconnecting during the same relay run can request a finite replay of r
 You have:
 
 - Run the simulated source without Twitch credentials or hardware.
-- Used public health and statistics endpoints and authenticated management requests.
+- Used liveness, statistics, and management endpoints on the loopback listener.
 - Distinguished changing stream snapshots from sequenced notification cards.
 - Published a card and located the TSB/3 connection that delivers it to an ESP32.
 

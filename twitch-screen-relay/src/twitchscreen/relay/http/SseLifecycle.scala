@@ -14,7 +14,7 @@ private[http] final class SseLifecycle(readTimeout: FiniteDuration) extends Chan
   override def channelRead(context: ChannelHandlerContext, message: Object): Unit =
     message match
       case request: HttpRequest =>
-        if streaming then
+        if streaming || candidate then
           io.netty.util.ReferenceCountUtil.release(message).discard
           context.close().discard
           return
@@ -37,5 +37,7 @@ private[http] final class SseLifecycle(readTimeout: FiniteDuration) extends Chan
         if context.pipeline().get("streamWriteTimeout") != null then context.pipeline().remove("streamWriteTimeout").discard
         if context.pipeline().get("requestReadTimeout") == null then
           context.pipeline().addAfter("requestDeadline", "requestReadTimeout", RequestReadTimeout(readTimeout)).discard
+      case _: LastHttpContent if candidate =>
+        candidate = false
       case _ => ()
     context.write(message, promise).discard

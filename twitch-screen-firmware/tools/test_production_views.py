@@ -220,6 +220,9 @@ def observation_lines(child):
         if not ended.is_set() and child.poll() is None:
             child.terminate()
         reader.join(timeout=5)
+        if reader.is_alive() and child.poll() is None:
+            child.kill()
+            reader.join(timeout=5)
         assert not reader.is_alive(), 'Owned observation reader did not close'
 
 

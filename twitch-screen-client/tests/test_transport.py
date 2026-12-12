@@ -14,7 +14,7 @@ from dbus_fast import Message, MessageType, Variant
 from twitch_screen_client.dbus_transport import (AUTH_LIMIT, LIMIT, Connection, Rejected, bus_call,
                              codec_identity, decode, envelope, signature, validate)
 
-ROOT = Path(tempfile.mkdtemp(dir=os.environ['TMPDIR'], prefix='client-test-'))
+ROOT = Path(tempfile.mkdtemp(dir=os.environ.get('TMPDIR'), prefix='client-test-'))
 RESULTS = []
 NAME = 'org.freedesktop.Notifications'
 PATH = '/org/freedesktop/Notifications'
@@ -194,7 +194,7 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         # Real Unix listener, malicious synthetic bus. Guard installed before AUTH.
         for role in ('ordinary', 'monitor'):
             for attack in ('oversized-auth', 'oversized-Hello', 'malformed-Hello'):
-                with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'], prefix='cg-') as tmp:
+                with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'), prefix='cg-') as tmp:
                     path = str(Path(tmp) / 's')
                     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                     listener.bind(path)
@@ -264,7 +264,7 @@ class PrivateBus:
         self.connections = []
 
     async def __aenter__(self):
-        self.tmp = tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'], prefix='cb-')
+        self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'), prefix='cb-')
         self.path = str(Path(self.tmp.name) / 'b')
         config = Path(self.tmp.name) / 'bus.conf'
         deny = '<deny send_interface="org.freedesktop.DBus.Monitoring" send_member="BecomeMonitor"/>' if self.denied else ''

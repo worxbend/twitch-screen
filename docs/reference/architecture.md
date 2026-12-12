@@ -102,7 +102,7 @@ The relay has two distinct ordering boundaries.
 
 - [EventBus](../../twitch-screen-relay/src/twitchscreen/relay/bus/EventBus.scala) gives every subscriber its own bounded queue and worker. A slow subscriber loses events once its queue fills; it cannot stop Twitch ingestion or another consumer. Concurrent producers have no global ordering guarantee on the bus. `/api/v1/status` exposes delivery and drop counters per subscriber.
 - [DeviceHub](../../twitch-screen-relay/src/twitchscreen/relay/device/DeviceHub.scala) serializes device attachment, sequence assignment, replay storage, and outbound publication in an actor. Device-visible sequence order is established here. The actor offers messages without blocking; session writers encode and write frames outside it.
-- <a id="actor-mailboxes"></a>**Actor mailboxes.** Every relay actor is created with Ox's `Actor.create` and keeps Ox's default mailbox of 16 pending operations; the relay sets no `BufferCapacity` override. The four actors are DeviceHub, the Twitch credential transitions in [TwitchAuth](../../twitch-screen-relay/src/twitchscreen/relay/twitch/TwitchAuth.scala), [ChannelStateTracker](../../twitch-screen-relay/src/twitchscreen/relay/twitch/ChannelStateTracker.scala), and [TwitchRuntimeHealth](../../twitch-screen-relay/src/twitchscreen/relay/twitch/TwitchRuntimeHealth.scala). When a mailbox is full, `ask` blocks the calling thread until a slot frees: EventSub and other Twitch callback threads, the Helix poller, the token maintenance loop, HTTP handler threads, and device-session threads. That is backpressure, not dropping. The bound therefore relies on every actor operation being short: operations never block on a socket or a queue, and network calls to Twitch (token exchange, refresh, validation, revocation) run outside the actor. The one exception is credential persistence, which writes or deletes the small local token file inside the credential actor. `DeviceHub.connectedCount` reads an atomic counter and deliberately bypasses the mailbox.
+- <a id="actor-mailboxes"></a>**Actor mailboxes.** Every relay actor is created with Ox's `Actor.create` with a mailbox capacity of 16 pending operations (`DeviceHub`, `TwitchAuth`, `ChannelStateTracker`, and `TwitchRuntimeHealth` keep Ox's default of 16; [RuntimeSettingsWorker](../../twitch-screen-relay/src/twitchscreen/relay/settings/RuntimeSettingsWorker.scala) sets `given BufferCapacity = BufferCapacity(16)` explicitly). The five actors serialize device attachment/publication, Twitch credential transitions, channel state tracking, Twitch runtime health, and desired display/monitoring settings. When a mailbox is full, `ask` blocks the calling thread until a slot frees: EventSub and other Twitch callback threads, the Helix poller, the token maintenance loop, HTTP handler threads, and device-session threads. That is backpressure, not dropping. The bound therefore relies on every actor operation being short: operations never block on a socket or a queue, and network calls to Twitch (token exchange, refresh, validation, revocation) run outside the actor. The two small local-file persistence exceptions are credential persistence inside the credential actor (`data/twitch-token.json`) and atomic runtime-settings persistence inside `RuntimeSettingsWorker` (`data/runtime-state.json`). `DeviceHub.connectedCount` reads an atomic counter and deliberately bypasses the mailbox.
 
 Encoding per session keeps the hub independent of slow sockets and permits a per-device text policy. The current firmware does not advertise `CAP_UTF8_TEXT`; the relay applies its wire text policy accordingly. That is separate from the UTF-8 JSON management interface.
 
@@ -113,7 +113,7 @@ The default capacities are explicit and finite:
 | Internal bus subscriber queue | 1,024 events | That subscriber drops further offers and increments its drop counter. |
 | TCP sessions, including handshakes | 64 | Additional accepted sockets are closed. |
 | Per-device outbound queue | 128 frames | An event delivery gap closes that device connection; replaceable statistics can be dropped. |
-| Relay actor mailbox (DeviceHub, credential transitions, channel state tracker, Twitch runtime health) | 16 pending operations (Ox default) | `ask` blocks the calling thread until a slot frees; nothing is dropped. See [Actor mailboxes](#actor-mailboxes). |
+| Relay actor mailbox (DeviceHub, credential transitions, channel state tracker, Twitch runtime health, runtime settings worker) | 16 pending operations | `ask` blocks the calling thread until a slot frees; nothing is dropped. See [Actor mailboxes](#actor-mailboxes). |
 | Non-chat replay ring | 64 events | Oldest records are evicted. |
 | Chat replay ring | 16 events | Oldest chat records are evicted without evicting non-chat records. |
 | Firmware card queue | 8 cards | Pauses EVENT consumption until a slot frees; defensive refusal preserves the accepted sequence and reconnects. |
@@ -121,7 +121,7 @@ The default capacities are explicit and finite:
 | Alert history | 100 entries | Retains a bounded alert history. |
 | Log history | 500 records | Retains a bounded recent log tail. |
 
-Configuration defaults are in [application.conf](../../twitch-screen-relay/resources/application.conf); protocol limits and invariants are in [PROTOCOL.md](../../twitch-screen-firmware/docs/PROTOCOL.md). A protected diagnostic request can reveal a dropped-event condition, but diagnostics do not turn these bounded queues into durable storage.
+Configuration defaults are in [application.conf](../../twitch-screen-relay/resources/application.conf); protocol limits and invariants are in [PROTOCOL.md](../../twitch-screen-firmware/docs/PROTOCOL.md). A private-network diagnostic request can reveal a dropped-event condition, but diagnostics do not turn these bounded queues into durable storage.
 
 ## Reconnects and delivery limits
 
@@ -156,7 +156,7 @@ The relay maintains one active connection per claimed device ID, reclaiming an o
 
 The receive path is a resumable parser with fixed buffers and per-loop work budgets. The display continues to pump during connection attempts and partial network frames. The notification queue and presentation helpers are separately testable without Arduino or an LCD.
 
-[lv_port.cpp](../../twitch-screen-firmware/src/lv_port.cpp) uses one static 19,200-byte partial draw buffer: 240 pixels × 40 lines × two bytes. LVGL renders swapped RGB565 for the GC9A01's SPI byte order; flushing is synchronous through TFT_eSPI. This concrete arrangement is why changes to color format or SPI transfer ownership need physical display checks as well as compilation.
+[lv_port.cpp](../../twitch-screen-firmware/src/lv_port.cpp) uses one static 3,840-byte partial draw buffer: 240 pixels × 8 lines × two bytes. LVGL renders swapped RGB565 for the GC9A01's SPI byte order; flushing is synchronous through TFT_eSPI. This concrete arrangement is why changes to color format or SPI transfer ownership need physical display checks as well as compilation.
 
 The idle UI displays connection and stream state plus statistics. The card UI displays one accepted notification at a time for its assigned duration before advancing the queue. A locally ticking uptime label is re-anchored by incoming statistics snapshots. Rendering tests on a host do not establish the panel's colors, wiring, Wi-Fi behavior, or watchdog behavior on a board.
 
@@ -170,6 +170,7 @@ Health is deliberately a liveness check. It stays useful when Twitch is unavaila
 |---|---|---|
 | Relay configuration | HOCON defaults and process environment | Only through the configuration supplied on the next start. |
 | Twitch access and refresh tokens | Configured token file; `data/twitch-token.json` by default | Yes, while that file persists; Compose mounts its directory in `relay-data`. |
+| Desired display and monitoring intent | Configured runtime state file (`RELAY_RUNTIME_STATE_FILE`); `data/runtime-state.json` by default | Yes, atomically persisted; Compose mounts its directory in `relay-data`. |
 | Card replay, sequence counter, stream statistics | Relay memory | No. |
 | Activity, alerts, buffered logs | Relay memory | No; external log or telemetry collection is separate. |
 | Firmware Wi-Fi and relay settings | Ignored `credentials.h`, compiled into the firmware | Yes, as part of the flashed image. |

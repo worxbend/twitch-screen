@@ -1,28 +1,20 @@
 # Round dashboard widgets
 
-The 240 × 240 GC9A01 Weather and CPU dashboards use original instrument-style
-graphics inspired by colorful circular gauges: a black face, rounded segmented
-arcs, high-contrast Montserrat readings and small condition/core pictograms.
-Reference artwork is not copied into the firmware. Generic obtains its photos
-from public services at runtime rather than bundling reference photographs.
+The 240 × 240 GC9A01 smartwatch and telemetry dashboards use original vector LVGL
+primitives: a dark themed canvas, rounded segmented horseshoe and dual-side arcs,
+high-contrast Montserrat readings, precision tick rulers and small condition/core pictograms.
+No Picsum photo downloads or bundled photographs are used.
 
-Select **Generic**, **Weather** or **CPU** using the relay admin's Display intent.
-Selecting a dashboard changes presentation, not Twitch ingestion. Notifications
+Select **Generic** (smartwatch view), **Weather** or **CPU** using the relay admin's Display intent,
+and customize smartwatch faces, themes, Chillmate sensors, weather and exchange-rate settings over the on-device HTTP API or relay TCP bridge. Selecting a dashboard changes presentation, not Twitch ingestion. Notifications
 still cover the whole base and reveal the currently selected, fresh dashboard
 when they finish. The Twitch dashboard and event-card artwork are unchanged.
 
-## Generic
+## Generic (Smartwatch Vector Faces)
 
-Generic fetches a Picsum photo slideshow and local Kyiv outdoor weather directly
-from public APIs, independently of the relay. A new random photo is requested over
-HTTPS for each rotation; there is no fixed catalog. Photos rotate once per minute
-of visible time with Kyiv weather text over every photo, never a separate weather slide.
-Without current internet evidence,
-a red-yellow breathing gas animation distinguishes **No Wi-Fi**, **Checking
-internet** and **No internet**. A disconnected relay does not imply disconnected
-Wi-Fi or internet. Other bases and notifications retain precedence.
+When Twitch override is inactive and relay Weather/CPU is not selected, the device renders configurable smartwatch vector faces (`clock`, `weather`, `sensors`, `combined`) with live-switchable color themes (`obsidian`, `solar`, `emerald`, `crimson`, `violet`, `mono`, `custom`), PWM backlight brightness, optional auto-rotation, Chillmate indoor Prometheus `/metrics`, outdoor weather (`open_meteo`, `openweathermap`, `weatherapi`, `relay`), and UAH/USD exchange rates (`monobank`, `nbu`, `privatbank`). Other bases and notifications retain precedence.
 
-See [standalone Generic behavior, services and WROOM limits](standalone-generic.md).
+See [standalone smartwatch behavior, AIP-136 API and verification](standalone-generic.md).
 
 ## Weather
 
@@ -58,10 +50,9 @@ the firmware does not generate a pretend load or silently refresh expired sample
 ## Rendering verification and captures
 
 The gauge renderers use fixed LVGL primitives and bounded label storage, with no
-additional fonts. Generic adds bounded low-resolution runtime photo buffers rather
-than bundled full-resolution raster assets. The existing real-LVGL memory-display
-suite exercises widget selection, exact readings, gauge extremes, optional fields,
-condition pictograms, circular label bounds and notification/freshness transitions.
+additional fonts and zero heap allocations per update. The existing real-LVGL memory-display
+suites (`native-lvgl-base` and `native-generic`) exercise widget selection, watch faces,
+themes, Chillmate/weather/FX parsers, condition pictograms and notification transitions.
 
 To capture the actual RGB565 render output using test telemetry, create an output
 directory and run from the repository root with the installed PlatformIO CLI:

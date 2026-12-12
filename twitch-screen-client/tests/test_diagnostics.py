@@ -14,7 +14,7 @@ from twitch_screen_client.runtime import initial_status, instance, write_status
 class DiagnosticsTests(unittest.TestCase):
     def test_running_stale_and_stopped_status_without_content(self):
         config = parse({'relay_url': 'http://localhost', 'source_id': 'status-test'})
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR'], prefix='cs-') as directory:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'), prefix='cs-') as directory:
             Path(directory).chmod(0o700)
             with patch.dict(os.environ, {'XDG_RUNTIME_DIR': directory}):
                 self.assertEqual(local_status(config), {'state': 'not_running'})

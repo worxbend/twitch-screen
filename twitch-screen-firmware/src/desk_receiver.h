@@ -151,9 +151,9 @@ class Receiver {
   Received statistics(const uint8_t *p, size_t size) {
     wire::Stats s;
     if (wire::decodeStats(p, size, s) != tsb::DecodeResult::Ok) return Received::Invalid;
-    if (s.epoch != controller_.relayEpoch() || s.connection != controller_.connectionId() ||
-        s.generation != controller_.appliedControl().generation) return Received::Ignored;
+    if (s.epoch != controller_.relayEpoch() || s.connection != controller_.connectionId()) return Received::Ignored;
     if (!controller_.ready() && nextGreeting_ != 3) return Received::Fatal;
+    if (s.generation != controller_.appliedControl().generation) return Received::Ignored;
     if (stats_.revision) {
       if (s.revision < stats_.revision) return Received::Ignored;
       if (s.revision == stats_.revision && memcmp(statsBytes_.data(), p, statsBytes_.size())) return Received::Fatal;

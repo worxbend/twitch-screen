@@ -362,6 +362,7 @@ async def scenario(runtime, binary, directory, proof, capture, browser=None):
                 while True:
                     wire.changed.clear()
                     changed.clear()
+                    http.records_changed.clear()
                     if reader.done():
                         reader.result()
                     for item in http.records[boundary:]:
@@ -389,7 +390,6 @@ async def scenario(runtime, binary, directory, proof, capture, browser=None):
                         raise EOFError('native observer ended before measured application')
                     # Wake on actual application/TCP/HTTP evidence, not relay API polling.
                     waits = [asyncio.create_task(event.wait()) for event in (changed, wire.changed, http.records_changed)]
-                    http.records_changed.clear()
                     try:
                         await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
                     finally:

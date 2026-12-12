@@ -56,7 +56,8 @@ private[twitch] object LiveTwitchSource:
               restartRequested,
               acceptingCallbacks,
               onAppTokenRejected,
-              (kind, id) => webhook.foreach(_.bindSubscription(kind, id))
+              (kind, id) => webhook.foreach(_.bindSubscription(kind, id)),
+              kind => webhook.foreach(_.prepareSubscription(kind))
             )
             val broadcasterId = TwitchRetry.untilReady(
               () => resolveBroadcasterId(client.getHelix, config),

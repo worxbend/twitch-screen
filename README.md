@@ -52,7 +52,7 @@ The [simulated tutorial](docs/guides/first-simulated-stream.md) explains the cla
 
 ## Workbenches and checks
 
-- [Relay](twitch-screen-relay/README.md): Scala 3/Mill/JDK 25. `./mill --no-server -j 1 test`.
+- [Relay](twitch-screen-relay/README.md): Scala 3/Mill/JDK 25. `./mill --no-server -j 1 test.testForked`.
 - [Firmware](twitch-screen-firmware/README.md): PlatformIO/Arduino/LVGL. `pio test -e native` and `pio test -e native-sanitized`.
 - [Companion](twitch-screen-client/README.md): Python 3.12+, opt-in desktop forwarding and aggregate CPU/memory; installed software pairing is exercised, supported desktop/service/LCD acceptance remains blocked.
 - [CAD](twitch-screen-cad-design/README.md): FreeCAD/Blender, unchanged geometry and provisional physical fit.

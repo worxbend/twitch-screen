@@ -35,6 +35,11 @@ All paths in this table are relative to `/api/v1`.
 | `GET` | `/devices` | Management | All current device connections |
 | `GET` | `/devices/{connection}` | Management | One current connection |
 | `POST` | `/devices/{connection}:disconnect` | Management | Close one connection; return its snapshot |
+| `GET` | `/devices/{connection}/watch/status` | Management | Read live smartwatch runtime status over TCP (`0x2D`/`0x07`) |
+| `GET` | `/devices/{connection}/watch/config` | Management | Read persisted device watch config over TCP |
+| `GET`/`PATCH` | `/devices/{connection}/watch/{display,clock,weather,sensors,exchangeRate,relay}` | Management | Read or patch watch subsystem config over TCP (`?updateMask=...`) |
+| `GET`/`PATCH` | `/devices/{connection}/watch/themes/{id}` | Management | Read themes or patch `custom` palette over TCP |
+| `POST` | `/devices/{connection}/watch/{display:apply,sources:refresh,config:reset}` | Management | Invoke AIP-136 custom watch actions over TCP |
 | `GET` | `/notifications` | Management | Retained notification records |
 | `POST` | `/notifications` | Management | Publish one card to all attached devices |
 | `GET` | `/activity` | Management | Recent activity records |
@@ -47,7 +52,19 @@ All paths in this table are relative to `/api/v1`.
 | `GET` | `/twitch/callback` | OAuth state; OAuth configured | HTML consent success/failure page |
 | `GET` | `/twitch/authorization` | Management; OAuth configured | Held grant's identity, scopes, and expiry |
 | `DELETE` | `/twitch/authorization` | Management; OAuth configured | Forget grant and attempt Twitch revocation |
+| `GET` | `/twitch/monitoring` | Management | Desired/effective monitoring mode, channel, transition, and grant compatibility |
+| `PATCH` | `/twitch/monitoring` | Management | Update desired monitoring mode and/or channel |
 | `POST` | `/twitch/eventsub` | Twitch HMAC; live webhook mode | EventSub challenge or delivery response |
+| `GET` | `/clock` | Management | No-store relay epoch and monotonic millisecond sample |
+| `GET` | `/display` | Management | Desired display override/preference and source readiness |
+| `PATCH` | `/display` | Management | Update desired `twitchDisplayEnabled` and/or `preferredDashboard` |
+| `GET` | `/cpu` | Management | Latest global CPU/memory sample |
+| `PUT` | `/cpu` | Management | Upload calibrated CPU/memory telemetry |
+| `GET` | `/weather` | Management | Latest weather snapshot (built-in Open-Meteo or uploaded) |
+| `PUT` | `/weather` | Management | Upload calibrated weather telemetry |
+| `GET` | `/admin/snapshot` | Management | Canonical joined display, monitoring, source, device, and preview snapshot |
+| `GET` | `/admin/events` | Management | Same-origin SSE stream (`snapshot`/`reset` frames + heartbeats) |
+| `GET` | `/` (root, outside `/api/v1`) | Management | Bundled private admin panel HTML (plus `/admin/assets/v1/*`) |
 
 The four OAuth routes are mounted when valid OAuth application configuration is available, independent of disabled/simulated/live ingestion. Missing or invalid OAuth configuration leaves those routes absent without blocking generic operation. The EventSub callback still requires live webhook transport.
 
@@ -71,8 +88,14 @@ HTTP `200` returns the assigned replay record. Example shape, with illustrative 
   "type": "info",
   "title": "Desk check",
   "body": "The tiny screen has entered the chat.",
-  "at": "2026-09-25T12:00:00Z",
-  "ttlMs": 8000
+  "at": "2026-09-25T12:00:00.000Z",
+  "ttlMs": 8000,
+  "relayEpoch": "0123456789abcdef",
+  "origin": "external",
+  "sourceGeneration": 0,
+  "twitchEpisode": 0,
+  "expiresInMs": 60000,
+  "remainingExpiryMs": 60000
 }
 ```
 
@@ -101,7 +124,7 @@ curl --fail --silent --show-error \
   'http://localhost:8080/api/v1/notifications?pageSize=20'
 ```
 
-Notifications with no known source timestamp omit `at`; they no longer claim the Unix epoch. Locally published cards have a timestamp.
+Notifications with no known source timestamp serialize `"at": null` (never the Unix epoch). Locally published cards carry an RFC 3339 millisecond UTC timestamp.
 
 The default `pageSize` is 20. The response combines the two replay rings: up to 64 non-chat notifications by default and a separate fixed 16 chat notifications. Requesting 500 does not create a longer history.
 
@@ -216,9 +239,11 @@ Typical boundary rejection:
 | `401` | Provider authentication failure, not missing management credentials |
 | `403` | Host, Origin, Fetch Metadata or request-target boundary rejection |
 | `404` | Route/resource absent, stale connection/alert ID, or Twitch route not mounted |
-| `409` | Alert acknowledgement conflicts with current state |
+| `409` | Conflict: alert acknowledgement state, `clock_epoch_changed`, or `configuration_missing` |
+| `410` | `expired`: effective producer deadline already passed before mutation |
 | `413` | Request body exceeds 65536 bytes |
 | `415` | Management POST/PUT/PATCH lacks the required single JSON Content-Type |
+| `429` | `rate_limited` (with `Retry-After: 1`) or SSE feed admission limit reached |
 | `503` | Publication unavailable, including exhausted sequence space; inspect error text |
 | `500` | Internal server error; inspect redacted logs |
 
@@ -226,7 +251,7 @@ Retry GET requests as appropriate. Notification POST retries can publish duplica
 
 ## Mounted desk ingress
 
-`GET /clock` returns a no-store relay epoch and monotonic millisecond sample. Notification POST and CPU PUT return matching `X-Relay-Epoch` and `X-Relay-Monotonic-Ms` exchange samples. Wrong deadline epoch returns 409, an expired deadline 410, and rate-limit rejection 429 with `Retry-After: 1`. Explicit null, duplicate or unknown request fields are rejected.
+`GET /clock` returns a no-store relay epoch and monotonic millisecond sample. Notification POST, CPU PUT, and Weather PUT return matching `X-Relay-Epoch` and `X-Relay-Monotonic-Ms` exchange samples. Wrong deadline epoch returns 409, an expired deadline 410, and rate-limit rejection 429 with `Retry-After: 1`. Explicit null, duplicate or unknown request fields are rejected.
 
 `GET /display` returns desired override/preference and source readiness. `PATCH /display` accepts `twitchDisplayEnabled` and/or `preferredDashboard` (`generic`, `weather`, `cpu`), preserves omitted fields and persists accepted intent before success. Equivalent writes do not advance revision. Desired intent is not device application. The default relay and initialized ESP32 support DESK negotiation; older classic-only firmware remains notification-compatible but cannot apply dashboard selection. Reports describe firmware observations, never physical pixels.
 

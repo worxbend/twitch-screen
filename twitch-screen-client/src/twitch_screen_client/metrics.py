@@ -9,7 +9,12 @@ def boottime_ms():
 
 class ProcReader:
     def read(self, name):
-        with (Path('/proc') / name).open() as stream:
+        with (Path('/proc') / name).open(encoding='ascii') as stream:
+            if name == 'stat':
+                value = stream.readline(4097)
+                if len(value) > 4096:
+                    raise ValueError('proc input exceeds bound')
+                return value
             value = stream.read(65537)
         if len(value) > 65536:
             raise ValueError('proc input exceeds bound')

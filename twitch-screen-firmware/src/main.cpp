@@ -30,6 +30,7 @@
 #include "lv_port.h"
 #include "ui_idle.h"
 #include "ui_notify.h"
+#include "watch_service.h"
 
 namespace {
 
@@ -143,8 +144,8 @@ void setup() {
   appLog("[app] desk runtime=%s\n", initialized && receiver.enabled() ? "ready" : "classic fallback");
   reconcileView();
   lvPortPump(); // render local disconnected orbit before starting network work
-  // Observe association only; link transport remains the sole Wi-Fi reconnect owner.
-  generic::start();
+  // Start on-device AIP-136 config server, NVS persistence and watch source worker.
+  watch::start();
   linkInit(&HOOKS, linkPlatform(), &receiver);
   // IDF 4.4 updates an existing TWDT configuration; do not assume success.
   const esp_err_t watchdog = esp_task_wdt_init(WATCHDOG_TIMEOUT_S, true);
@@ -159,6 +160,7 @@ void loop() {
   runtimeMetrics.loopStarted(micros());
   // Dispatch input and reconcile local deadlines before LVGL timers can reveal.
   linkLoop();
+  watch::setRelayConnected(linkIsUp());
   const uint32_t uiStartedUs = micros();
   reconcileView();
   lvPortPump();

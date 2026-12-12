@@ -26,11 +26,14 @@ private[http] final class RequestBodyLimit(maxBytes: Long) extends ChannelInboun
       if exceeds then
         rejected.set(true)
         ReferenceCountUtil.release(message).discard
-        val bytes = s"{\"error\":\"Request body exceeds $limit bytes\"}".getBytes(UTF_8)
+        val bytes = s"{\"error\":\"Request body exceeds $limit bytes\",\"code\":\"body_too_large\"}".getBytes(UTF_8)
         val response =
           DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.REQUEST_ENTITY_TOO_LARGE, Unpooled.wrappedBuffer(bytes))
         response.headers().set(HttpHeaderNames.CONTENT_TYPE, "application/json").discard
         response.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, bytes.length).discard
         response.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE).discard
+        response.headers().set("X-Content-Type-Options", "nosniff").discard
+        response.headers().set("Referrer-Policy", "no-referrer").discard
+        response.headers().set("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'").discard
         context.writeAndFlush(response).addListener(ChannelFutureListener.CLOSE).discard
       else context.fireChannelRead(message).discard

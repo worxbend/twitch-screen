@@ -1,6 +1,7 @@
 """Build a local gallery, checksummed manifest and complete portable delivery ZIP."""
 import hashlib
 import json
+import re
 import struct
 import zipfile
 from pathlib import Path
@@ -38,23 +39,24 @@ body{font:17px/1.6 system-ui,sans-serif;background:#f4f2ec;color:#24272c;max-wid
 <p>STL/3MF parts are oriented for printing; STEP/FreeCAD retain assembly coordinates. Assembly files marked “view_only” include hardware envelopes.</p>
 <h2>CAD preview renders</h2><div class="grid">'''+cards+'''</div>
 <h2>Verification</h2><p><a href="reports/geometry_validation.json">Solid geometry</a> · <a href="reports/mesh_validation.json">Written meshes</a> · <a href="reports/assembly_validation.json">Assembly &amp; parameters</a> · <a href="reports/wall_validation.json">Wall samples</a> · <a href="../docs/completion_audit.md">PLAN.md audit</a></p></html>'''
-    (OUT/'index.html').write_text(page)
-    roots = ['README.md','PLAN.md','parameters.json','TwitchScreen.FCMacro']
+    (OUT/'index.html').write_text(page, encoding='utf-8')
+    roots = ['README.md','parameters.json','TwitchScreen.FCMacro']
     paths = [ROOT/p for p in roots]
     paths += [p for p in ROOT.iterdir() if p.suffix.lower() in ('.jpg','.jpeg','.png','.webp')]
     for folder in ('scripts','docs','refs','output'):
         paths += [p for p in (ROOT/folder).rglob('*') if p.is_file()
-                  and '__pycache__' not in p.parts and p.suffix not in ('.pyc','.blend1','.FCBak','.FCStd1')
+                  and '__pycache__' not in p.parts and p.suffix not in ('.pyc','.FCBak','.FCStd1')
+                  and not re.fullmatch(r'\.blend\d+', p.suffix)
                   and p.name != MANIFEST]
     manifest = {'units':'millimetres','status':'nominal CAD verified; hardware measurements pending',
-        'files':{str(p.relative_to(ROOT)):{'bytes':p.stat().st_size,
+        'files':{p.relative_to(ROOT).as_posix():{'bytes':p.stat().st_size,
                   'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted(paths)}}
-    (OUT/MANIFEST).write_text(json.dumps(manifest,indent=2))
+    (OUT/MANIFEST).write_text(json.dumps(manifest,indent=2), encoding='utf-8')
     paths.append(OUT/MANIFEST)
     archive = ROOT/'TwitchScreen-deliverables.zip'
     with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
         for path in paths:
-            z.write(path,'TwitchScreen/'+str(path.relative_to(ROOT)))
+            z.write(path,'TwitchScreen/'+path.relative_to(ROOT).as_posix())
     with zipfile.ZipFile(archive) as z:
         assert z.testzip() is None
         assert len(z.namelist()) == len(paths)

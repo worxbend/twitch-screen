@@ -51,7 +51,7 @@
             <p id="card-body">Synthetic example. Your build is ready to inspect.</p>
           </div>
         </div>
-        <div class="demo-controls"><button id="pause-motion" type="button" aria-pressed="true" disabled>Resume motion</button><button id="change-appearance" type="button" aria-pressed="false" disabled>Show disconnected appearance</button></div>
+        <div class="demo-controls"><button id="pause-motion" type="button" aria-pressed="true" disabled>Pause motion</button><button id="change-appearance" type="button" aria-pressed="false" disabled>Disconnected appearance</button></div>
         <div class="demo-controls" role="group" aria-label="Manual synthetic card tour">
           <button id="show-card" type="button" aria-controls="demo-card" disabled>Preview text card</button>
           <button id="show-headline" type="button" aria-controls="demo-card" disabled>Preview bodyless card</button>
@@ -89,22 +89,22 @@
         <li><strong>Print and configure.</strong> <a href="https://github.com/worxbend/twitch-screen/tree/main/twitch-screen-cad-design">Inspect CAD sources and print exports</a>, then <a href="https://github.com/worxbend/twitch-screen/blob/main/docs/guides/firmware-setup.md">configure and build firmware</a>. Wi-Fi credentials belong on your device, never on this site.</li>
         <li><strong>Add integrations deliberately.</strong> <a href="https://github.com/worxbend/twitch-screen/blob/main/docs/guides/relay-setup.md">Read relay deployment guidance</a> and <a href="https://github.com/worxbend/twitch-screen/blob/main/docs/guides/twitch-app-setup.md">optional Twitch setup</a>. Provider consent and display selection are different actions.</li>
       </ol>
-      <div id="upgrade-guidance" aria-labelledby="upgrade-guidance-title">
+      <div id="upgrade-guidance" role="region" aria-labelledby="upgrade-guidance-title">
         <h3 id="upgrade-guidance-title">Upgrade an existing deployment deliberately.</h3>
         <p>Old management credentials do not protect this checkout. Restrict reachable HTTP and device TCP to a trusted LAN or VPN before upgrading. Provider OAuth remains separate from management access.</p>
         <p>Back up operator configuration, Twitch tokens and runtime intent privately. Do not delete grants or token volumes. HTTP hold duration is now 100–30000 ms; waiting expiry is separate. Legacy devices do not gain device waiting-expiry, control or report guarantees. Complete production DESK/1 and rollback acceptance remain pending.</p>
-        <div class="actions" aria-label="Upgrade documentation">
+        <div class="actions" role="group" aria-label="Upgrade documentation">
           <a class="button" href="https://github.com/worxbend/twitch-screen/blob/main/docs/guides/migration.md#compatibility-today">Compatibility and migration</a>
           <a class="button" href="https://github.com/worxbend/twitch-screen/blob/main/docs/guides/migration.md#backup-and-rollback">Backup and rollback guidance</a>
         </div>
       </div>
-      <div id="verification-guidance" aria-labelledby="verification-guidance-title">
+      <div id="verification-guidance" role="region" aria-labelledby="verification-guidance-title">
         <h3 id="verification-guidance-title">Verify the installed path, not just a codec.</h3>
         <p>Use a separate test-owned relay and synthetic notification bus; never an existing service. The software runbooks exercise the installed companion, documented Compose deployment and native firmware application. Native LVGL observations are software evidence, not LCD pixels.</p>
         <p>HTTP acceptance, socket-written reports and visible adapter revisions prove different layers. Numeric CPU/memory application needs matching measured values and presence fields, not just a revision. Default ESP32 DESK/1 advertisement and complete product acceptance remain pending. Physical checks need verified board ownership, private configuration, LCD observation and measured resource/soak evidence; live checks need verified provider and OBS prerequisites.</p>
         <p>Finite software checks cover baseline/current peer compatibility, retained-eight reconnect and measured CPU/memory application. The baseline firmware row exercises transport and queue code, not an LCD. These checks do not accept the default ESP32, complete provider/suspend behavior or the private admin panel.</p>
         <p>Correlate application views, numeric values and reports by relay epoch, connection and revision. Matching connection numbers alone cannot join observations across relay restarts. An unknown queue is not an empty queue. Keep unsupported, uncalibrated, stale and historical observations distinct from a fresh reported FIFO. Snapshot and pushed-feed evidence do not replace panel, deployment or LCD acceptance.</p>
-        <div class="actions" aria-label="Verification documentation">
+        <div class="actions" role="group" aria-label="Verification documentation">
           <a class="button" href="https://github.com/worxbend/twitch-screen/blob/main/twitch-screen-client/README.md#companion-to-native-application-compose-check">Installed companion and Compose pairing</a>
           <a class="button" href="https://github.com/worxbend/twitch-screen/blob/main/twitch-screen-firmware/docs/runtime-pairing.md#canonical-production-api-and-retained-eight-application-gate">Native production application checks</a>
           <a class="button" href="https://github.com/worxbend/twitch-screen/blob/main/docs/guides/end-to-end-testing.md#physical-and-live-prerequisites">Physical and live prerequisites</a>
@@ -115,15 +115,15 @@
     <section id="integrations" aria-labelledby="integrations-title">
       <h2 id="integrations-title">Small API. Explicit guarantees.</h2>
       <p>The existing notification route is <code>POST /api/v1/notifications</code>. A synthetic bodyless card payload:</p>
-      <pre aria-label="Synthetic notification JSON"><code>{{example}}</code></pre>
+      <pre role="region" aria-label="Synthetic notification JSON"><code>{{example}}</code></pre>
       <p>No request runs here. <a class="button" href="https://github.com/worxbend/twitch-screen/blob/main/docs/reference/http-api.md">Read the mounted HTTP API guidance</a> for your private deployment. <code>ttlMs</code> is screen hold duration; <code>expiresInMs</code> is the relay waiting lifetime. Both are accepted by the notification HTTP route in this checkout. Legacy devices cannot enforce waiting expiry after transmission. Complete DESK/1 device expiry and recovery acceptance remain pending. HTTP acceptance, enqueue ACK and firmware lifecycle reports are not proof of pixels.</p>
       <p>Weather stays externally supplied. Companion CPU and memory are measured host values, not inferred ESP32 load. Forwarded notification content becomes readable by reachable relay peers and anyone near the physical display.</p>
-      <div id="companion-guidance" aria-labelledby="companion-guidance-title">
+      <div id="companion-guidance" role="region" aria-labelledby="companion-guidance-title">
         <h3 id="companion-guidance-title">Explore the Linux companion deliberately.</h3>
         <p>The companion has installable source and isolated integration tests, not complete product acceptance. Supported desktop, installed service and physical display acceptance remain pending.</p>
         <p>Notification forwarding starts disabled. After explicit enable, summary-only is the default; bodies need a separate opt-in. Application-name filters are not authenticated sender identities. Capture covers supported Freedesktop Notify submissions, not every portal or native notification path, guaranteed popups or remote cancellation.</p>
         <p>CPU sampling and delivery stay independent when capture fails. Fresh CPU data does not prove notification capture is healthy. Missing memory is absent, not measured zero. Read configuration and privacy guidance before running the foreground client; service installation is a separate step after prerequisites.</p>
-        <div class="actions" aria-label="Companion documentation">
+        <div class="actions" role="group" aria-label="Companion documentation">
           <a class="button" href="https://github.com/worxbend/twitch-screen/blob/main/twitch-screen-client/README.md#configure-and-run">Companion configuration</a>
           <a class="button" href="https://github.com/worxbend/twitch-screen/blob/main/twitch-screen-client/README.md#privacy-and-capture-scope">Notification privacy and scope</a>
           <a class="button" href="https://github.com/worxbend/twitch-screen/blob/main/twitch-screen-client/README.md#measurement-and-delivery-semantics">Measurement and delivery limits</a>
@@ -137,11 +137,11 @@
         <div><h3>Source and contributions</h3><p>Source is available on GitHub. Original-contribution license texts and mapping are present in this checkout: MIT for original software, CC BY 4.0 for original docs/media, CERN OHL P v2 for original hardware designs. <a class="button" href="https://github.com/worxbend/twitch-screen/blob/main/LICENSE.md">Read the license map</a> and <a class="button" href="https://github.com/worxbend/twitch-screen/blob/main/THIRD_PARTY_NOTICES.md">Unresolved third-party rights</a>. This does not establish whole-repository clearance or relicense third-party assets.</p><p>Only newly authored illustrations are bundled here. No product photos, Twitch logos, downloaded fonts or external trackers.</p><a class="button" href="https://github.com/worxbend/twitch-screen/blob/main/CONTRIBUTING.md">Contribution guide</a></div>
         <div><h3>What still needs evidence</h3><p>Production desk integration, supported desktop capture/service behavior, physical text and animation, resource headroom, enclosure fit and scoped live-provider acceptance remain pending. Browser illustrations cannot close these gates.</p><p>Software access has no paid gate here. Parts, printing, hosting and provider use may cost money.</p><a class="button" href="https://github.com/worxbend/twitch-screen/issues">Report an issue</a></div>
       </div>
-      <div id="illustration-rights" aria-labelledby="illustration-rights-title">
+      <div id="illustration-rights" role="region" aria-labelledby="illustration-rights-title">
         <h3 id="illustration-rights-title">Reuse the original site illustrations with attribution.</h3>
         <p>Credit Twitch Screen contributors, link the illustration source and CC BY 4.0 license, and identify your changes. Retain supplied notices and the disclaimer of warranties. No trademark rights or endorsement is granted.</p>
         <p>This scope does not clear firmware artwork, photographs, imported CAD references or third-party binary obligations. The original vectors are browser illustrations, not physical display evidence; project-wide rights and publication review remain pending.</p>
-        <div class="actions" aria-label="Illustration attribution documentation">
+        <div class="actions" role="group" aria-label="Illustration attribution documentation">
           <a class="button" href="https://github.com/worxbend/twitch-screen/tree/main/site/assets">Original illustration sources</a>
           <a class="button" href="https://github.com/worxbend/twitch-screen/blob/main/LICENSES/CC-BY-4.0.txt">CC BY 4.0 license text</a>
           <a class="button" href="{{base}}assets/provenance.json">Site asset attribution record</a>

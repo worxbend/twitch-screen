@@ -11,7 +11,8 @@ import re, sys, os
 SPEC = sys.argv[1]
 OUT  = sys.argv[2]
 
-src = open(SPEC, encoding='utf-8').read()
+with open(SPEC, encoding='utf-8') as f:
+    src = f.read()
 start, end = '<!-- tsb3-golden-vectors:start -->', '<!-- tsb3-golden-vectors:end -->'
 if src.count(start) != 1 or src.count(end) != 1 or src.index(start) >= src.index(end):
     sys.exit('PROTOCOL.md must contain one ordered pair of tsb3-golden-vectors anchors')
@@ -285,7 +286,8 @@ L.append('')
 L.append('}  // namespace gv')
 L.append('')
 
-open(OUT, 'w', encoding='utf-8').write('\n'.join(L))
+with open(OUT, 'w', encoding='utf-8') as f:
+    f.write('\n'.join(L))
 
 tot = sum(v['checked'] for v in vectors)
 print('extracted %d vectors, %d bytes of frame data' % (len(vectors), sum(v['size'] for v in vectors)))

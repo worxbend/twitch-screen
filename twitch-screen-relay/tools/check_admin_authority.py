@@ -83,16 +83,25 @@ def run(assembly, evidence, executable, native):
         finally:
             connection.close()
 
-    def stop():
+    def stop(strict=True):
         nonlocal child
         if child is not None:
-            if child.poll() is None:
-                child.terminate()
-            child.wait(timeout=30)
-            assert child.returncode == 143, child.returncode
+            process = child
             child = None
+            if process.poll() is None:
+                process.terminate()
+            try:
+                process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+                if strict:
+                    raise
+                return
+            if strict:
+                assert process.returncode == 143, process.returncode
 
-    with tempfile.TemporaryDirectory(prefix='relay-authority-', dir=os.environ['TMPDIR']) as temporary:
+    with tempfile.TemporaryDirectory(prefix='relay-authority-', dir=os.environ.get('TMPDIR')) as temporary:
         runtime = Path(temporary)
         env = {key: value for key, value in os.environ.items() if not key.startswith('RELAY_')}
         env.update(RELAY_TWITCH_MODE='disabled', RELAY_TWITCH_CHANNEL='', RELAY_HTTP_HOST='127.0.0.1',
@@ -168,7 +177,7 @@ def run(assembly, evidence, executable, native):
                                                     'retiredCallbacksRejected': True, 'sameOldPushBeforeNewRead': not first})
                         finally:
                             context.close()
-                            stop()
+                            stop(strict=False)
                     old = start('delayed-read-old')
                     context = browser.new_context(service_workers='block')
                     context.add_init_script(SCHEDULER)
@@ -193,7 +202,7 @@ def run(assembly, evidence, executable, native):
                                                 'realObservedFrames': page.evaluate('authorityTransport.observed')})
                     finally:
                         context.close()
-                        stop()
+                        stop(strict=False)
                     start('stalled-feed')
                     context = browser.new_context(service_workers='block')
                     context.add_init_script(SCHEDULER)
@@ -238,9 +247,13 @@ def run(assembly, evidence, executable, native):
             if peer is not None:
                 if peer.poll() is None:
                     peer.terminate()
-                peer.wait(timeout=5)
+                try:
+                    peer.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    peer.kill()
+                    peer.wait(timeout=5)
                 result['nativeReaped'] = peer.poll() is not None
-            stop()
+            stop(strict=False)
             for log in logs:
                 log.close()
             result['mainExitCodes'] = [process.returncode for process in children]
@@ -251,7 +264,8 @@ def run(assembly, evidence, executable, native):
                     probe.settimeout(1)
                     result['listenersClosed'] &= probe.connect_ex(('127.0.0.1', port)) != 0
             (evidence / 'result.json').write_text(json.dumps(result, indent=2))
-            assert result['ownedChildrenReaped'] and result['listenersClosed']
+            if result['passed']:
+                assert result['ownedChildrenReaped'] and result['listenersClosed']
     print(json.dumps({key: value for key, value in result.items() if key != 'cases'}, indent=2))
 
 

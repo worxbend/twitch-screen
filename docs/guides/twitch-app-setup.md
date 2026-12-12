@@ -1,6 +1,6 @@
 # 🎮 Connect your Twitch channel
 
-> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress and durable desired display intent are mounted. Complete DESK delivery, admin and runtime-channel behavior remain pending.
+> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress, default-relay DESK negotiation, runtime-monitoring APIs, and admin snapshot/SSE/panel are mounted; complete default-target/provider/physical acceptance remains pending.
 
 [Guidebook](../README.md) · [Relay setup](relay-setup.md) · [Configuration reference](../reference/relay-configuration.md)
 
@@ -92,7 +92,7 @@ No management credentials are required. Start the relay with the provider config
 ./mill run
 ```
 
-OAuth routes belong to a stable application owner, independent of ingestion mode. Valid application credentials, callback and token-storage configuration mount them even while ingestion is disabled or simulated. Missing or invalid OAuth configuration leaves consent unavailable; generic notifications remain usable. Runtime channel switching is not mounted yet.
+OAuth routes belong to a stable application owner, independent of ingestion mode. Valid application credentials, callback and token-storage configuration mount them even while ingestion is disabled or simulated. Missing or invalid OAuth configuration leaves consent unavailable; generic notifications remain usable. Runtime channel switching (`GET`/`PATCH /api/v1/twitch/monitoring`) is mounted; see [HTTP API](../reference/http-api.md#mounted-desk-ingress).
 
 Open `http://localhost:8080/api/v1/twitch/authorize` directly in the browser address bar. Sign in on Twitch as the broadcaster whose scoped data you intend to use and approve the requested permissions. There is no relay login prompt. Keep the temporary OAuth state private and complete consent within ten minutes.
 

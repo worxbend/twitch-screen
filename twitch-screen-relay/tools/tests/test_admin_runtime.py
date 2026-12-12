@@ -22,7 +22,7 @@ SNAPSHOT = next(row['value'] for row in json.loads((ROOT / 'protocol/desk-v1-htt
 
 class RuntimeCleanupTests(unittest.TestCase):
     def test_run_preserves_feed_timeout_reaps_child_and_writes_failure(self):
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as temporary:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as temporary:
             evidence = Path(temporary) / 'evidence'
             assembly = Path(temporary) / 'synthetic.jar'
             assembly.write_bytes(b'not launched: mocked process')
@@ -66,7 +66,7 @@ class RuntimeCleanupTests(unittest.TestCase):
             self.assertTrue(result['listenersClosed'])
 
     def test_real_sigterm_ignoring_child_is_killed_reaped_without_masking_failure(self):
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as temporary:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as temporary:
             evidence = Path(temporary)
             child = subprocess.Popen([sys.executable, '-c',
                                       'import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);print("ready",flush=True);time.sleep(60)'],
@@ -96,7 +96,7 @@ class RuntimeCleanupTests(unittest.TestCase):
                 child.stdout.close()
 
     def test_cleanup_failure_turns_success_red_but_still_writes_result(self):
-        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as temporary:
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as temporary:
             evidence = Path(temporary)
             result = {'passed': True}
             close = Mock(side_effect=OSError('synthetic close failure'))

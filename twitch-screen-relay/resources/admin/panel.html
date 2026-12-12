@@ -48,6 +48,34 @@
       <button id="test-card" type="button">Send one synthetic test card</button>
       <p>Publication acceptance is not presentation. Test cards are not retried after an ambiguous response.</p>
     </section>
+    <section aria-labelledby="watch-heading"><h2 id="watch-heading">Watch &amp; Theme (TCP)</h2>
+      <p>Loads and updates the selected device's standalone watch faces, theme, weather, Chillmate sensors and UAH/USD rate over the existing TCP link.</p>
+      <div class="choices">
+        <button id="watch-load" type="button">Load watch config</button>
+        <button id="watch-refresh" type="button">Refresh sources</button>
+        <button id="watch-reset" type="button">Reset watch</button>
+      </div>
+      <form id="watch-form">
+        <label for="watch-mode">Watch face</label>
+        <select id="watch-mode"><option value="combined">Combined</option><option value="clock">Clock</option><option value="weather">Weather</option><option value="sensors">Sensors (Chillmate)</option></select>
+        <label for="watch-theme">Theme</label>
+        <select id="watch-theme"><option value="obsidian">Obsidian</option><option value="solar">Solar</option><option value="emerald">Emerald</option><option value="crimson">Crimson</option><option value="violet">Violet</option><option value="mono">Mono</option><option value="custom">Custom</option></select>
+        <label for="watch-brightness">Brightness (5-100)</label>
+        <input id="watch-brightness" type="number" min="5" max="100" value="90">
+        <label for="watch-rotation">Auto-rotate seconds (0 = fixed)</label>
+        <input id="watch-rotation" type="number" min="0" max="3600" value="0">
+        <label for="watch-wx-provider">Weather provider</label>
+        <select id="watch-wx-provider"><option value="open_meteo">Open-Meteo</option><option value="openweathermap">OpenWeatherMap</option><option value="weatherapi">WeatherAPI</option><option value="relay">Relay</option><option value="disabled">Disabled</option></select>
+        <label for="watch-wx-city">City</label>
+        <input id="watch-wx-city" maxlength="31" placeholder="Kyiv">
+        <label for="watch-sensors-url">Chillmate metrics URL (optional)</label>
+        <input id="watch-sensors-url" maxlength="127" placeholder="http://chillmate.local/metrics">
+        <label for="watch-fx-provider">UAH/USD FX provider</label>
+        <select id="watch-fx-provider"><option value="monobank">Monobank</option><option value="nbu">NBU</option><option value="privatbank">PrivatBank</option><option value="disabled">Disabled</option></select>
+        <button type="submit">Save watch config</button>
+      </form>
+      <p id="watch-detail">Click Load watch config to inspect the selected device.</p>
+    </section>
     <section class="wide" aria-labelledby="chart-heading"><h2 id="chart-heading">Observed history</h2>
       <p>RAM only · 15 minutes · 5-second buckets. Gaps are unavailable observations, not zero. Device session changes create gaps.</p>
       <div id="charts" class="chart-grid"></div>

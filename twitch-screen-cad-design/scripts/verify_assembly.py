@@ -20,7 +20,7 @@ def main():
     assert abs(assembly_step.Volume/expected.Volume-1) < 1e-5
     report['assembly_step_roundtrip_solids'] = len(assembly_step.Solids)
     # The cavity must remain wholly enclosed above the open underside.
-    outside = refs['inner'].cut(refs['outer']).common(box(250,250,150,-125,-125,3.001))
+    outside = refs['inner'].cut(refs['outer']).common(box(250,250,150,-125,-125,p['BaseThickness']+0.001))
     report['cavity_outside_outer_mm3'] = outside.Volume
     assert outside.Volume < .001
     vents = shell_vents(p)
@@ -78,7 +78,7 @@ def main():
         assert overlap < .001, ('lcd insertion',travel,overlap)
     # Reopen each real FCStd, not just the zip structure.
     report['freecad_files'] = {}
-    for path in (ROOT/'output/freecad').glob('*.FCStd'):
+    for path in sorted((ROOT/'output/freecad').glob('*.FCStd')):
         doc = App.openDocument(str(path))
         feats = [o for o in doc.Objects if hasattr(o,'PartKey')]
         assert feats and all(o.Shape.isValid() for o in feats)
@@ -103,6 +103,7 @@ def main():
                 doc.Parameters.FaceAngle = original_angle
                 doc.recompute()
         App.closeDocument(doc.Name)  # Do not save the test mutations.
+    assert set(report['freecad_files']) == {'TwitchScreen.FCStd','shell.FCStd','base.FCStd','lcd_retainer.FCStd','face_bezel.FCStd'}
     (ROOT/'output/reports/assembly_validation.json').write_text(json.dumps(report,indent=2))
     print('ASSEMBLY_VALIDATED',json.dumps(report),flush=True)
 

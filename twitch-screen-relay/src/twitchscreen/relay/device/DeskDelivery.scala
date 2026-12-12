@@ -69,7 +69,8 @@ private[device] final class DeskDelivery(
 
   def update(value: DeskSnapshotCodec.Weather): Unit = synchronized:
     require(value.identity == greeting.sync.identity && value.revision >= weather.revision)
-    if value.revision == weather.revision then require(value == weather, "equal weather revisions must be identical")
+    if closed then ()
+    else if value.revision == weather.revision then require(value == weather, "equal weather revisions must be identical")
     else
       progress.sourceAccepted(value.revision, cpu.revision)
       weather = value
@@ -77,20 +78,24 @@ private[device] final class DeskDelivery(
 
   def update(value: DeskSnapshotCodec.Cpu): Unit = synchronized:
     require(value.identity == greeting.sync.identity && value.revision >= cpu.revision)
-    if value.revision == cpu.revision then require(value == cpu, "equal CPU revisions must be identical")
+    if closed then ()
+    else if value.revision == cpu.revision then require(value == cpu, "equal CPU revisions must be identical")
     else
       progress.sourceAccepted(weather.revision, value.revision)
       cpu = value
       dirty(2) = true
 
   def update(value: DeskMessageCodec.Stats): Unit = synchronized:
-    require(value.identity == greeting.sync.identity && value.sourceGeneration == display.sourceGeneration)
-    require(value.sourceGeneration >= stats.sourceGeneration)
-    require(value.revision >= stats.revision)
-    if value.revision == stats.revision then require(value == stats, "equal STATS revisions must be identical")
-    if value != stats then
-      stats = value
-      dirty(3) = true
+    require(value.identity == greeting.sync.identity)
+    if closed then ()
+    else
+      require(value.sourceGeneration == display.sourceGeneration)
+      require(value.sourceGeneration >= stats.sourceGeneration)
+      require(value.revision >= stats.revision)
+      if value.revision == stats.revision then require(value == stats, "equal STATS revisions must be identical")
+      if value != stats then
+        stats = value
+        dirty(3) = true
 
   /** Retention overflow closes before any successor can cross the missing record. Ordinary zero event credit is not overflow. */
   def offer(value: Ordered): Boolean = synchronized:
