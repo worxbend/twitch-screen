@@ -61,6 +61,10 @@ constexpr uint32_t DEVICE_CAPS =
 
 enum class State : uint8_t { Idle, Connecting, Connect, Streaming };
 
+// Kept outside LinkSession so LinkSession::init()'s value-reset temporary
+// fits safely inside ESP32 Arduino's 8 KiB loopTask stack.
+watch::TcpRpcBridge watchRpc;
+
 struct LinkSession {
   LinkTransport *io = nullptr;
   State state = State::Idle;
@@ -97,7 +101,6 @@ struct LinkSession {
   uint32_t lastAckedSeq  = 0;
   uint32_t lastAckAt     = 0;
   bool     ackPending    = false;
-  watch::TcpRpcBridge watchRpc;
 
   __attribute__((format(printf, 2, 3))) void logf(const char *format, ...) {
     std::array<char, 240> line;
@@ -514,6 +517,7 @@ struct LinkSession {
 
   void init(const LinkHooks *h, LinkTransport &transport, desk::Receiver *receiver) {
     *this = LinkSession{};
+    watchRpc.reset();
     hooks = h;
     deskReceiver = receiver;
     if (deskReceiver) deskReceiver->disconnected();

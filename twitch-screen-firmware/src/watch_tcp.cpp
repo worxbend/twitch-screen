@@ -38,7 +38,9 @@ void TcpRpcBridge::stageResponse(uint16_t requestId, uint16_t status, const char
     json = OVER;
     len = strlen(OVER);
   }
-  memcpy(txBuf_, json, len);
+  if (json != txBuf_) {
+    memcpy(txBuf_, json, len);
+  }
   txBuf_[len] = '\0';
   txActive_ = true;
   txRequestId_ = requestId;
@@ -121,15 +123,16 @@ bool TcpRpcBridge::onRequestFrame(const uint8_t *payload, size_t len, RpcDispatc
   if (rxMethod_ == 2) method = HttpMethod::Patch;
   else if (rxMethod_ == 3) method = HttpMethod::Post;
 
-  char respBuf[RPC_MAX_BODY + 1] = {};
+  txActive_ = false;
+  txBuf_[0] = '\0';
   uint16_t status = 500;
   if (dispatch) {
-    status = dispatch(method, pathAndQuery, query, body, bodyLen, respBuf, sizeof(respBuf));
+    status = dispatch(method, pathAndQuery, query, body, bodyLen, txBuf_, sizeof(txBuf_));
   } else {
-    snprintf(respBuf, sizeof(respBuf),
+    snprintf(txBuf_, sizeof(txBuf_),
              "{\"error\":{\"code\":500,\"status\":\"INTERNAL\",\"message\":\"no dispatcher\"}}");
   }
-  stageResponse(reqId, status, respBuf, strlen(respBuf));
+  stageResponse(reqId, status, txBuf_, strnlen(txBuf_, RPC_MAX_BODY));
   resetRx();
   return true;
 }

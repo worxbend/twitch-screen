@@ -53,6 +53,12 @@ std::atomic<uint32_t> gRelayRevision{1};
 char gRespBuf[RPC_MAX_BODY + 1] = {};
 char gReqBuf[RPC_MAX_BODY + 1] = {};
 char gNetBody[4096] = {};
+char gHttpHost[96] = {};
+char gHttpPath[384] = {};
+char gHttpReq[512] = {};
+char gHttpLine[256] = {};
+uint8_t gHttpChunk[256] = {};
+bool gWifiLogged = false;
 uint32_t gLastWeatherFetchAt = 0;
 uint32_t gLastSensorFetchAt = 0;
 uint32_t gLastFxFetchAt = 0;
@@ -80,13 +86,14 @@ void saveConfigNvs(const WatchConfig &cfg) {
 
 void loadConfigNvs(WatchConfig &cfg) {
   cfg = defaultConfig();
-  if (gPrefs.begin("ts_watch", true)) {
+  if (gPrefs.begin("ts_watch", false)) {
     WatchConfig stored{};
     const size_t n = gPrefs.getBytesLength("cfg_v1");
-    if (n == sizeof(WatchConfig) && gPrefs.getBytes("cfg_v1", &stored, sizeof(stored)) == sizeof(stored)) {
-      if (stored.crc32 == computeCrc32(stored) && validateConfig(stored)) {
-        cfg = stored;
-      }
+    if (n == sizeof(WatchConfig) && gPrefs.getBytes("cfg_v1", &stored, sizeof(stored)) == sizeof(stored) &&
+        stored.crc32 == computeCrc32(stored) && validateConfig(stored)) {
+      cfg = stored;
+    } else {
+      gPrefs.putBytes("cfg_v1", &cfg, sizeof(cfg));
     }
     gPrefs.end();
   }
@@ -170,11 +177,11 @@ int readHttpLine(WiFiClient &client, char *out, size_t cap, uint32_t deadlineMs)
 template <typename OnChunk>
 bool httpGetStream(const char *url, uint32_t timeoutMs, int &httpStatus, OnChunk onChunk) {
   bool isHttps = false;
-  char host[64] = {};
-  char path[192] = {};
   uint16_t port = 80;
   httpStatus = 0;
-  if (!parseUrlParts(url, isHttps, host, sizeof(host), port, path, sizeof(path))) return false;
+  gHttpHost[0] = '\0';
+  gHttpPath[0] = '\0';
+  if (!parseUrlParts(url, isHttps, gHttpHost, sizeof(gHttpHost), port, gHttpPath, sizeof(gHttpPath))) return false;
 
   WiFiClient plain;
   WiFiClientSecure tls;
@@ -186,36 +193,34 @@ bool httpGetStream(const char *url, uint32_t timeoutMs, int &httpStatus, OnChunk
       return false;
     }
     tls.setTimeout(timeoutMs / 1000 + 1);
-    if (!tls.connect(host, port)) return false;
+    if (!tls.connect(gHttpHost, port)) return false;
     client = &tls;
   } else {
     plain.setTimeout(timeoutMs / 1000 + 1);
-    if (!plain.connect(host, port)) return false;
+    if (!plain.connect(gHttpHost, port)) return false;
     client = &plain;
   }
 
   const uint32_t deadline = millis() + timeoutMs;
-  char req[320];
   const int reqLen = snprintf(
-      req, sizeof(req),
+      gHttpReq, sizeof(gHttpReq),
       "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: twitch-screen/1\r\n"
       "Accept: application/json,text/plain\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",
-      path, host);
-  if (reqLen <= 0 || static_cast<size_t>(reqLen) >= sizeof(req)) {
+      gHttpPath, gHttpHost);
+  if (reqLen <= 0 || static_cast<size_t>(reqLen) >= sizeof(gHttpReq)) {
     client->stop();
     return false;
   }
-  if (client->write(reinterpret_cast<const uint8_t *>(req), static_cast<size_t>(reqLen)) != static_cast<size_t>(reqLen)) {
+  if (client->write(reinterpret_cast<const uint8_t *>(gHttpReq), static_cast<size_t>(reqLen)) != static_cast<size_t>(reqLen)) {
     client->stop();
     return false;
   }
 
-  char line[256];
-  if (readHttpLine(*client, line, sizeof(line), deadline) <= 0) {
+  if (readHttpLine(*client, gHttpLine, sizeof(gHttpLine), deadline) <= 0) {
     client->stop();
     return false;
   }
-  const char *sp = strchr(line, ' ');
+  const char *sp = strchr(gHttpLine, ' ');
   if (!sp) {
     client->stop();
     return false;
@@ -225,16 +230,16 @@ bool httpGetStream(const char *url, uint32_t timeoutMs, int &httpStatus, OnChunk
   bool chunked = false;
   long contentLength = -1;
   for (;;) {
-    const int n = readHttpLine(*client, line, sizeof(line), deadline);
+    const int n = readHttpLine(*client, gHttpLine, sizeof(gHttpLine), deadline);
     if (n < 0) {
       client->stop();
       return false;
     }
     if (n == 0) break;
-    if (strncasecmp(line, "Transfer-Encoding:", 18) == 0 && strcasestr(line + 18, "chunked") != nullptr) {
+    if (strncasecmp(gHttpLine, "Transfer-Encoding:", 18) == 0 && strcasestr(gHttpLine + 18, "chunked") != nullptr) {
       chunked = true;
-    } else if (strncasecmp(line, "Content-Length:", 15) == 0) {
-      contentLength = atol(line + 15);
+    } else if (strncasecmp(gHttpLine, "Content-Length:", 15) == 0) {
+      contentLength = atol(gHttpLine + 15);
     }
   }
 
@@ -243,19 +248,18 @@ bool httpGetStream(const char *url, uint32_t timeoutMs, int &httpStatus, OnChunk
     return false;
   }
 
-  uint8_t chunkBuf[256];
   if (chunked) {
     for (;;) {
-      const int szLen = readHttpLine(*client, line, sizeof(line), deadline);
+      const int szLen = readHttpLine(*client, gHttpLine, sizeof(gHttpLine), deadline);
       if (szLen <= 0) break;
-      const long chunkSize = strtol(line, nullptr, 16);
+      const long chunkSize = strtol(gHttpLine, nullptr, 16);
       if (chunkSize <= 0) break;
       long rem = chunkSize;
       while (rem > 0 && millis() < deadline) {
-        const size_t want = rem > static_cast<long>(sizeof(chunkBuf)) ? sizeof(chunkBuf) : static_cast<size_t>(rem);
-        const int got = client->read(chunkBuf, want);
+        const size_t want = rem > static_cast<long>(sizeof(gHttpChunk)) ? sizeof(gHttpChunk) : static_cast<size_t>(rem);
+        const int got = client->read(gHttpChunk, want);
         if (got > 0) {
-          onChunk(chunkBuf, static_cast<size_t>(got));
+          onChunk(gHttpChunk, static_cast<size_t>(got));
           rem -= got;
         } else if (!client->connected()) {
           break;
@@ -263,18 +267,18 @@ bool httpGetStream(const char *url, uint32_t timeoutMs, int &httpStatus, OnChunk
           vTaskDelay(pdMS_TO_TICKS(5));
         }
       }
-      readHttpLine(*client, line, sizeof(line), deadline); // trailing CRLF after chunk
+      readHttpLine(*client, gHttpLine, sizeof(gHttpLine), deadline); // trailing CRLF after chunk
     }
   } else {
     long rem = contentLength;
     while (millis() < deadline && (rem < 0 || rem > 0)) {
       const int avail = client->available();
       if (avail > 0) {
-        size_t want = sizeof(chunkBuf);
+        size_t want = sizeof(gHttpChunk);
         if (rem >= 0 && rem < static_cast<long>(want)) want = static_cast<size_t>(rem);
-        const int got = client->read(chunkBuf, want);
+        const int got = client->read(gHttpChunk, want);
         if (got > 0) {
-          onChunk(chunkBuf, static_cast<size_t>(got));
+          onChunk(gHttpChunk, static_cast<size_t>(got));
           if (rem >= 0) rem -= got;
         }
       } else if (!client->connected()) {
@@ -328,6 +332,7 @@ void fetchSensors(const SensorsConfig &cfg) {
   size_t len = 0;
   int status = 0;
   if (!httpGetBuffered(cfg.url, 4000, gNetBody, sizeof(gNetBody), len, status)) {
+    appLog("[watch] sensors failed status=%d\n", status);
     Guard g;
     snprintf(gState.sensor.error, sizeof(gState.sensor.error), "http status %d", status);
     gState.sensor.stale = gState.sensor.valid;
@@ -335,6 +340,12 @@ void fetchSensors(const SensorsConfig &cfg) {
   }
   SensorData parsed{};
   const bool ok = parseChillmateMetrics(gNetBody, len, cfg.sensorName, cfg.sensorMac, parsed);
+  if (ok) {
+    appLog("[watch] sensors ok name=%s temp=%.1fC rh=%.1f%%\n",
+           parsed.sensorName, parsed.tempCentiC / 100.0, parsed.humidityCenti / 100.0);
+  } else {
+    appLog("[watch] sensors parse failed len=%u\n", static_cast<unsigned>(len));
+  }
   Guard g;
   if (ok) {
     parsed.updatedAtMs = millis();
@@ -353,7 +364,7 @@ void fetchWeather(const WeatherConfig &cfg) {
     snprintf(gState.weather.error, sizeof(gState.weather.error), "apiKey required");
     return;
   }
-  char url[288] = {};
+  char url[384] = {};
   if (cfg.provider == WeatherProvider::OpenMeteo) {
     snprintf(url, sizeof(url),
              "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
@@ -377,6 +388,7 @@ void fetchWeather(const WeatherConfig &cfg) {
   size_t len = 0;
   int status = 0;
   if (!httpGetBuffered(url, 8000, gNetBody, sizeof(gNetBody), len, status)) {
+    appLog("[watch] weather provider=%s failed status=%d\n", weatherProviderName(cfg.provider), status);
     Guard g;
     snprintf(gState.weather.error, sizeof(gState.weather.error), "http status %d", status);
     gState.weather.stale = gState.weather.valid;
@@ -391,6 +403,14 @@ void fetchWeather(const WeatherConfig &cfg) {
     ok = parseOpenWeatherMap(gNetBody, len, parsed);
   } else if (cfg.provider == WeatherProvider::WeatherApi) {
     ok = parseWeatherApi(gNetBody, len, parsed);
+  }
+  if (ok) {
+    appLog("[watch] weather provider=%s ok temp=%.1fC cond=%u\n",
+           weatherProviderName(cfg.provider), parsed.tempCentiC / 100.0,
+           static_cast<unsigned>(parsed.condition));
+  } else {
+    appLog("[watch] weather provider=%s parse failed len=%u\n",
+           weatherProviderName(cfg.provider), static_cast<unsigned>(len));
   }
   Guard g;
   if (ok) {
@@ -413,6 +433,12 @@ void fetchFx(const ExchangeRateConfig &cfg) {
                                      [&](const uint8_t *data, size_t n) { scanner.feed(data, n); });
     FxData parsed{};
     const bool ok = okNet && scanner.result(parsed);
+    if (ok) {
+      appLog("[watch] fx provider=%s ok buy=%.2f sell=%.2f\n",
+             fxProviderName(cfg.provider), parsed.buyCentiUah / 100.0, parsed.sellCentiUah / 100.0);
+    } else {
+      appLog("[watch] fx provider=%s failed status=%d\n", fxProviderName(cfg.provider), status);
+    }
     Guard g;
     if (ok) {
       parsed.updatedAtMs = millis();
@@ -430,6 +456,7 @@ void fetchFx(const ExchangeRateConfig &cfg) {
   size_t len = 0;
   int status = 0;
   if (!httpGetBuffered(url, 8000, gNetBody, sizeof(gNetBody), len, status)) {
+    appLog("[watch] fx provider=%s failed status=%d\n", fxProviderName(cfg.provider), status);
     Guard g;
     snprintf(gState.fx.error, sizeof(gState.fx.error), "http status %d", status);
     gState.fx.stale = gState.fx.valid;
@@ -438,6 +465,12 @@ void fetchFx(const ExchangeRateConfig &cfg) {
   FxData parsed{};
   const bool ok = cfg.provider == FxProvider::Nbu ? parseNbuFx(gNetBody, len, parsed)
                                                   : parsePrivatBankFx(gNetBody, len, parsed);
+  if (ok) {
+    appLog("[watch] fx provider=%s ok buy=%.2f sell=%.2f\n",
+           fxProviderName(cfg.provider), parsed.buyCentiUah / 100.0, parsed.sellCentiUah / 100.0);
+  } else {
+    appLog("[watch] fx provider=%s failed status=%d\n", fxProviderName(cfg.provider), status);
+  }
   Guard g;
   if (ok) {
     parsed.updatedAtMs = millis();
@@ -451,7 +484,14 @@ void fetchFx(const ExchangeRateConfig &cfg) {
 void workerLoop(void *) {
   for (;;) {
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
-    if (WiFi.status() != WL_CONNECTED) continue;
+    if (WiFi.status() != WL_CONNECTED) {
+      gWifiLogged = false;
+      continue;
+    }
+    if (!gWifiLogged) {
+      gWifiLogged = true;
+      appLog("[watch] wifi connected ip=%s\n", WiFi.localIP().toString().c_str());
+    }
 
     WatchConfig cfg;
     {
@@ -579,13 +619,17 @@ esp_err_t httpdWildcardHandler(httpd_req_t *req) {
   if (actions.refreshFx) gForceFx.store(true);
   if (actions.refreshWeather || actions.refreshSensors || actions.refreshFx) wakeWorker();
 
+  const char *mStr = method == HttpMethod::Get ? "GET" : (method == HttpMethod::Patch ? "PATCH" : "POST");
+  appLog("[watch] api %s %s -> %u rev=%lu\n", mStr, fullUri, static_cast<unsigned>(status),
+         static_cast<unsigned long>(gState.config.revision));
+
   return sendHttpJson(req, status, gRespBuf);
 }
 
 void startHttpServer() {
   httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
   cfg.uri_match_fn = httpd_uri_match_wildcard;
-  cfg.stack_size = 6144;
+  cfg.stack_size = 8192;
   cfg.max_uri_handlers = 8;
   cfg.lru_purge_enable = true;
   if (httpd_start(&gHttpd, &cfg) != ESP_OK) {
