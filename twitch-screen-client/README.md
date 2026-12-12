@@ -1,5 +1,7 @@
 # Linux desk companion
 
+[Project overview](../README.md) · [Guidebook](../docs/README.md) · [Developer guide](../docs/guides/development.md) · [Control CLI](../twitch-screen-ctl/README.md)
+
 Implementation status: E3 foundations and E4 delivery are implemented and tested
 against isolated synthetic D-Bus and HTTP peers. Production relay integration,
 Ubuntu 24.04 / GNOME 46 Wayland compatibility, installed user-service operation

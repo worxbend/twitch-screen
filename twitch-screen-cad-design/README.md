@@ -9,7 +9,8 @@
   <a href="../docs/guides/device-build.md">Build guide</a> ·
   <a href="output/3mf/print_plate.3mf">Print plate</a> ·
   <a href="docs/measurement_checklist.md">Measure your hardware</a> ·
-  <a href="../docs/README.md">Guidebook</a>
+  <a href="../docs/README.md">Guidebook</a> ·
+  <a href="../README.md">Project overview</a>
 </p>
 
 <img src="output/preview/01_front_hero.png" alt="CAD render of the warm-colored round display pod on its dark removable base" width="820">

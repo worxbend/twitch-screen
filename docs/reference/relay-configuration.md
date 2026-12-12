@@ -1,10 +1,11 @@
 # ⚙️ Relay configuration reference
 
-> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](../guides/migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress and durable desired display intent are mounted. Default-relay DESK delivery, admin snapshot/SSE/panel and runtime-monitoring APIs are mounted; complete default-target/provider/physical acceptance remains pending.
+> [!NOTE]
+> **Trusted-Network Boundary:** Management HTTP requires no credentials (nonempty obsolete `RELAY_HTTP_AUTH_*` settings fail startup and Authorization confers no privilege). Keep HTTP (`8080`) and device TCP (`8099`) restricted to a trusted LAN, VPN, or private HTTPS proxy; see [migration](../guides/migration.md) and [implementation status](../implementation-status.md).
 
-[Guidebook](../README.md) · [Relay setup](../guides/relay-setup.md) · [Twitch setup](../guides/twitch-app-setup.md) · [HTTP API](http-api.md)
+[Guidebook](../README.md) · [Watch AIP-136 API](watch-api.md) · [Relay setup](../guides/relay-setup.md) · [Twitch setup](../guides/twitch-app-setup.md) · [HTTP API](http-api.md)
 
-The source of truth is [resources/application.conf](../../twitch-screen-relay/resources/application.conf), with startup validation in [Config.scala](../../twitch-screen-relay/src/twitchscreen/relay/config/Config.scala) and [HttpAuthConfig.scala](../../twitch-screen-relay/src/twitchscreen/relay/config/HttpAuthConfig.scala). Settings are read at startup. The HTTP configuration endpoint is read-only.
+The source of truth is [resources/application.conf](../../twitch-screen-relay/resources/application.conf), with startup validation in [Config.scala](../../twitch-screen-relay/src/twitchscreen/relay/config/Config.scala) and [HttpAuthConfig.scala](../../twitch-screen-relay/src/twitchscreen/relay/config/HttpAuthConfig.scala). Settings are read at startup. The HTTP configuration endpoint is read-only. For dynamic on-device watch settings (faces, themes, Chillmate sensors, ESP32 weather/FX, PWM brightness, and relay host override), see the [Watch AIP-136 & TCP Proxy API](watch-api.md).
 
 The tables below list **every explicit `RELAY_*` environment override** in the shipped configuration. Advanced settings further down have HOCON keys only; an invented environment name has no effect.
 

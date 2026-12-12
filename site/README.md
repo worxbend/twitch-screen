@@ -1,5 +1,7 @@
 # Twitch Screen product site
 
+[Project overview](../README.md) · [Guidebook](../docs/README.md) · [Developer guide](../docs/guides/development.md) · [Security baseline](testing-security.md)
+
 A public static landing page, not the relay admin panel. The desk update is in development. Existing-source and planned claims are explicit; no full product, desktop, live-provider or physical acceptance is claimed. The target URL is https://worxbend.github.io/twitch-screen/; it is a deployment target, not proof of publication.
 
 ## Design and content

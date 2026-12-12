@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Added
+
+- **Pure-Vector Smartwatch UI (`ui_watch`):** Added four 240 × 240 circular LVGL smartwatch faces (`clock`, `weather`, `sensors`, `combined`), six read-only built-in themes (`obsidian`, `solar`, `emerald`, `crimson`, `violet`, `mono`), a mutable NVS-persisted `custom` palette, optional `rotationSeconds` auto-cycling, and LEDC PWM backlight control (`5–100%` on `GPIO 15`).
+- **On-Device AIP-136 HTTP Server & NVS Persistence (`watch_service`, `watch_api`):** Added embedded port `80` REST endpoints (`/v1/status`, `/v1/config`, `/v1/{display,clock,weather,sensors,exchangeRate,relay}`, `/v1/themes/{id}`, `/v1/display:apply`, `/v1/sources:refresh`, `/v1/config:reset`) with `?updateMask=...` partial updates, write-only `apiKey` (`apiKeySet` indicator), and CRC32-checked ESP32 NVS storage (`ts_watch`).
+- **Chillmate Sensors, Weather & UAH/USD FX Providers (`watch_providers`):** Added Prometheus `/metrics` scraping for Chillmate BLE gateways (`mijia_temperature_celsius`, `mijia_humidity_percent`, battery, RSSI, reading age), multi-provider weather (`open_meteo`, `openweathermap`, `weatherapi`, `relay`), UAH/USD exchange rates (`monobank`, `nbu`, `privatbank`), and SNTP/TZ time synchronization with verified TLS (`esp_crt_bundle`).
+- **Watch TCP RPC Bridge (`0x2D` / `0x07`):** Added additive chunked RPC framing (`WatchTcpBridge` in firmware; `WatchRpcCodec`, `WatchRpcSession`, and `/api/v1/devices/{connection}/watch/...` `WatchConfigApi` in relay) plus a **Watch & Theme (TCP)** editor in the relay Admin Panel (`/`).
+- **Unified Control CLI (`twitch-screen-ctl`):** Added a pure-stdlib Python 3.12+ CLI supporting direct LAN HTTP (`--device`), relay TCP proxying (`--relay`), and declarative TOML/JSON profiles alongside existing Twitch monitoring and notification controls.
+
+### Changed
+
+- Removed Picsum network photo downloads and `stb_image` progressive JPEG buffers from firmware in favor of the pure-vector Smartwatch Generic interface while keeping Twitch live/offline views, DESK Weather/CPU gauges, and the 8-card notification FIFO intact.
+
+### Documentation
+
+- Added [Watch AIP-136 & TCP Proxy API Reference](docs/reference/watch-api.md) and expanded the root README, guidebook index, architecture & code structure overview, local development workflows, everyday user guide, troubleshooting guide, and all component READMEs.
+
 ## v0.1.0-beta.3 — 2026-10-13
 
 Source-only verification correction; firmware presentation behavior is unchanged.

@@ -1,6 +1,7 @@
 # 🩺 When the tiny circle has opinions
 
-> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress, default-relay DESK negotiation, runtime-monitoring APIs, and admin snapshot/SSE/panel are mounted; complete default-target/provider/physical acceptance remains pending.
+> [!NOTE]
+> **Trusted Network Boundary:** Management HTTP requires no credentials (`RELAY_HTTP_AUTH_*` settings fail startup). Keep relay HTTP, device TCP (`8099`), and ESP32 HTTP (`:80`) on a trusted LAN or SSH tunnel; see [migration](migration.md).
 
 [← Guidebook](../README.md) · [Device use](device-use.md) · [Relay setup](relay-setup.md)
 
@@ -15,6 +16,7 @@ Work from the first layer that fails: **power → display → Wi-Fi → relay TC
 | Black, white or incorrect-color screen | [Display and wiring](#display-and-wiring) |
 | CONNECTING never ends | [Connection and networking](#connection-and-networking) |
 | Device disconnects repeatedly | [Connection log decoder](#connection-log-decoder) |
+| Watch face, HTTP `:80`, Chillmate `/metrics`, or Weather/FX fails | [Smartwatch, Chillmate sensors & Watch API](#smartwatch-chillmate-sensors--watch-api) |
 | OFFLINE while the channel is live | [Twitch and telemetry](#twitch-and-telemetry) |
 | API returns 403/415 or startup rejects auth settings | [Private HTTP boundary and obsolete auth](#management-authentication) |
 | Missing, delayed or shortened notifications | [Cards and replay](#cards-and-replay) |
@@ -136,6 +138,38 @@ curl --fail-with-body http://127.0.0.1:8080/api/v1/status
 ```
 
 Use HTTPS or a trusted local connection for administration; the display's TCP connection uses a different protocol and is isolated from HTTP.
+
+### Screen never leaves the relay Twitch view to show my Watch face
+
+1. In the Admin Panel (`/`) or `twitch-screen-ctl dashboard get`, check **Display intent**. `preferredDashboard` should be `generic` (and turn `twitchDisplayEnabled` off if you want Smartwatch faces even while live).
+2. Confirm no error appears under `/v1/status` for `weather`, `sensors`, or `exchangeRate`, and test with `POST /v1/display:apply`.
+
+## Smartwatch, Chillmate sensors & Watch API
+
+### Direct device API (`http://<esp32-ip>/v1/status`) is unreachable
+
+1. Confirm the ESP32 joined 2.4 GHz Wi-Fi (check serial logs at 115200 baud for `[watch] http server started on port 80` and the assigned IP).
+2. Verify your computer is on the same LAN/VLAN without AP/client isolation blocking port `80`.
+3. If direct LAN HTTP is unreachable from another subnet, configure the ESP32 through the relay TCP proxy instead: `twitch-screen-ctl --relay http://127.0.0.1:8080 watch status`.
+
+### Chillmate `/metrics` returns an error or stays missing/stale
+
+1. Inspect `curl -fsS http://<esp32-ip>/v1/status` and check `sensors.error`.
+2. Ensure `sensors.url` starts with `http://` (plain HTTP to your Chillmate gateway) and points to `/metrics` (for example `http://chillmate.local/metrics`), returning Prometheus lines with `mijia_temperature_celsius`.
+3. If multiple BLE sensors exist on the gateway, check `sensorName` (`name="..."`) and `sensorMac` (`mac="..."`) match case-insensitively, or leave both empty to select the first reading.
+4. Trigger an immediate fetch with `watch refresh --sources sensors`.
+
+### Weather or UAH/USD FX fails TLS/HTTPS on ESP32
+
+1. Check `clock.synced` in `GET /v1/status`: HTTPS certificate verification (`esp_crt_bundle`) requires accurate wall-clock time via SNTP (`pool.ntp.org` / UDP 123).
+2. Check outbound internet/DNS from the ESP32's Wi-Fi network, or set `weather.provider` to `"relay"` to receive Open-Meteo snapshots pushed over TCP from the relay instead.
+
+### Relay Watch TCP proxy returns `404`, `409`, or `503`
+
+* `404`: The target `{connection}` ID is disconnected or is a classic-only session without `0x2D`/`0x07` Watch RPC support. Check `GET /api/v1/devices`.
+* `409`: Only one Watch RPC request runs per connection at a time (`WatchRpcSession`); retry after the previous call finishes.
+* `503`: Device disconnected mid-call or timed out (`5 s`). Verify the TCP link and NVS load health, or talk directly over LAN to `http://<esp32-ip>/v1/status`.
+* To restore factory watch defaults in NVS, run `twitch-screen-ctl watch reset` (or `POST /v1/config:reset`).
 
 ## Twitch and telemetry
 

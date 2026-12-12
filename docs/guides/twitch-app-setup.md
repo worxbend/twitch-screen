@@ -1,6 +1,7 @@
 # 🎮 Connect your Twitch channel
 
-> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress, default-relay DESK negotiation, runtime-monitoring APIs, and admin snapshot/SSE/panel are mounted; complete default-target/provider/physical acceptance remains pending.
+> [!NOTE]
+> **Trusted Network Boundary:** Relay management HTTP requires no login (obsolete `RELAY_HTTP_AUTH_*` settings fail startup), while Twitch OAuth requires HTTPS or loopback callbacks on a trusted browser origin. See [migration](migration.md) and [implementation status](../implementation-status.md).
 
 [Guidebook](../README.md) · [Relay setup](relay-setup.md) · [Configuration reference](../reference/relay-configuration.md)
 

@@ -1,21 +1,25 @@
-# Implementation status: v0.1.0-beta.1 source preview
+# Implementation status
 
-`allSoftwareVerified: false`; `productAccepted: false`. This tag is a source
-checkpoint, not complete hardware, provider, desktop, mobile or rights acceptance.
-No configured firmware binaries or CAD/media bundles are published.
+`allSoftwareVerified: false`; `productAccepted: false`. This repository contains working software components and nominal CAD models, not complete physical LCD, hardware soak, enclosure print-fit, live Twitch account, desktop, or distribution-rights acceptance.
 
-The scoped Generic fixes were built and flashed on the authorized ESP32 WROOM.
-A final three-minute target observation recorded 26 random Picsum requests followed
-by signed Fastly downloads and 26 consumed image generations, fresh Kyiv weather
-and no observed TLS/decode/watchdog failures. Generic keeps weather text over each
-photo, never rotates to a weather-only item and has no fixed photo catalog. Native
-checks cover overlay visibility and circular bounds; final physical LCD appearance
-still needs readback. The requested sixty-minute soak was waived, not verified.
+## Current Software Checkpoint: Smartwatch Vector UI, AIP-136 HTTP/TCP Config & `twitch-screen-ctl`
 
+- **Firmware (`twitch-screen-firmware/`):** Replaced legacy photo-download/JPEG Generic screens with a pure-vector **Smartwatch UI** (`ui_watch.cpp`: `clock`, `weather`, `sensors`, `combined` circular LVGL faces), 6 built-in themes + mutable NVS-persisted `custom` palette (`watch_config.cpp`), LEDC PWM backlight dimming (`GPIO 15`, `lv_port.cpp`), Chillmate Prometheus `/metrics` & weather/UAH-USD FX providers (`watch_providers.cpp`), embedded AIP-136 HTTP `:80` server (`watch_service.cpp`, `watch_api.cpp`), and additive `0x2D`/`0x07` Watch RPC TCP framing (`watch_tcp.cpp`) alongside Twitch dashboards, DESK/1 widgets, and 8-card FIFO notifications.
+  - Verified in host builds (`native` 13/13, `native-sanitized` 13/13, `native-lvgl` 2/2, `native-lvgl-base` 2/2, `native-generic` 3/3) and `pio run -e esp32dev` (RAM 23.9%, Flash 47.7%); physical LCD pixels, Chillmate LAN traffic, and real hardware soak remain separate connected-board observations.
+- **Relay (`twitch-screen-relay/`):** Added `WatchRpcCodec.scala`, `WatchRpcSession.scala`, `WatchConfigApi.scala` (`/api/v1/devices/{connection}/watch/...`), and the **Watch & Theme (TCP)** card in `resources/admin/panel.{html,js}`.
+  - Verified via `./mill --no-server -j 1 test.testForked` (137/137 MUnit suites including `WatchRpcCodecSuite` & `WatchConfigTcpSuite`), `scalafmt/checkFormatAll`, `panel_authority.cjs`, `panel_epoch.cjs`, and relay-tool tests.
+- **Control CLI (`twitch-screen-ctl/`):** Added pure-stdlib Python 3.12+ CLI supporting direct LAN `--device` HTTP, `--relay` TCP proxy control (watch, Twitch channel, dashboard, notifications), and declarative TOML/JSON profiles (`tests/test_cli.py` 3/3 OK).
+
+---
+
+## Historical tag checkpoint: v0.1.0-beta.1 source preview
+
+`allSoftwareVerified: false`; `productAccepted: false`. At the earlier `v0.1.0-beta.1` source
+checkpoint (prior to replacing the photo-based Generic screen with the vector Smartwatch UI):
+the scoped photo-Generic fixes were built and observed on an authorized ESP32 WROOM.
 Historical wave results below describe their own frozen artifacts and missing
-prerequisites at that time. In particular, their absent-credentials/no-upload
-statements do not describe the later authorized board deployment. Private local
-evidence paths are not shipped as release assets. See [changelog](../CHANGELOG.md).
+prerequisites at that time; private local evidence paths are not shipped as release
+assets. See [changelog](../CHANGELOG.md).
 
 ## Historical integration wave 13
 

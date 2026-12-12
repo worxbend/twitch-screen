@@ -52,22 +52,22 @@ Disconnect USB power before changing wires. Follow the **pin labels**, rather th
 | CS | **D5** | GPIO 5, chip select |
 | DC | **RX2** | GPIO 16, data/command |
 | RST | **D4** | GPIO 4, display reset |
-| BL | **D15** | GPIO 15, backlight |
+| BL | **D15** | GPIO 15, PWM-dimmable backlight |
 
 On the referenced DevKit, `D23` means GPIO 23 and `RX2` means GPIO 16. **RX2 is a GPIO label here; do not substitute RX0.** The firmware owns GPIO 16 as the LCD data/command signal.
 
 Use the project's 3.3 V wiring even though Waveshare also lists a 5 V module supply option. The eight connections above match [platformio.ini](../../twitch-screen-firmware/platformio.ini) and the wiring comment in [main.cpp](../../twitch-screen-firmware/src/main.cpp). There is no MISO connection or touch-controller wiring in this build.
 
-Keep the SPI wires short and make sure each jumper seats fully. The configured SPI clock is 40 MHz. The firmware drives BL high continuously; day/night dimming is not implemented.
+Keep the SPI wires short and make sure each jumper seats fully. The configured SPI clock is 40 MHz. The firmware drives `BL` (`GPIO 15`) with 5 kHz 8-bit LEDC PWM dimming (**5–100%**, configurable live via `/v1/display`, the Relay Admin Panel, or `twitch-screen-ctl`).
 
 ## 3. Prove the electronics before printing
 
-Follow [firmware setup](firmware-setup.md), including its **LAN-reachable simulated relay** startup before the first boot. The separate [simulated-stream tutorial](first-simulated-stream.md) is a local learning exercise: stop its loopback-only instance before starting the device's relay. Keep the boards on a nonconductive surface with their undersides clear of loose screws.
+Follow [firmware setup](firmware-setup.md), including its **LAN-reachable simulated relay** startup (or standalone smartwatch configuration over Wi-Fi) before the first boot. The separate [simulated-stream tutorial](first-simulated-stream.md) is a local learning exercise: stop its loopback-only instance before starting the device's relay. Keep the boards on a nonconductive surface with their undersides clear of loose screws.
 
 Before proceeding, observe:
 
-- A powered screen with a purple connecting animation.
-- A working relay connection followed by live/offline telemetry.
+- A powered screen rendering the vector interface cleanly (and responsive PWM brightness over HTTP `:80` / `twitch-screen-ctl`).
+- A working relay connection followed by live/offline telemetry (when using the relay).
 - A simulated notification with readable text and the expected color.
 - Stable USB power and no reset loop.
 

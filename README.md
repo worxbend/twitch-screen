@@ -1,32 +1,79 @@
-# Twitch Screen
+<div align="center">
 
-A small display for your whole desk.
+<h1>🖥️ Twitch Screen</h1>
 
-DIY ESP32 firmware, a Scala relay and a printable round-display enclosure. The existing production path supports Twitch dashboards, simulated streams and generic notification cards. The multi-purpose desk update is in progress, not product-complete.
+<p><strong>A round ESP32 desk smartwatch, indoor sensor hub &amp; Twitch stream dashboard.</strong></p>
 
-[Guidebook](docs/README.md) · [Implementation status](docs/implementation-status.md) · [Build a device](docs/guides/device-build.md) · [Static product site](site/README.md) · [Contribute](CONTRIBUTING.md)
+<p>
+  <img src="https://img.shields.io/badge/ESP32-LVGL_9-00979C?style=flat-square" alt="ESP32 LVGL 9">
+  <img src="https://img.shields.io/badge/Relay-Scala_3_%2F_Ox-DC322F?style=flat-square" alt="Scala 3 and Ox">
+  <img src="https://img.shields.io/badge/CLI-Python_3.12+-3776AB?style=flat-square" alt="Python 3.12+">
+  <img src="https://img.shields.io/badge/API-AIP--136_%2B_TSB%2F3-6E40C9?style=flat-square" alt="AIP-136 and TSB/3">
+  <img src="https://img.shields.io/badge/License-MIT_%7C_CC--BY--4.0_%7C_CERN--OHL--P--2.0-2EA043?style=flat-square" alt="MIT, CC BY 4.0, CERN OHL P 2.0">
+</p>
 
-## What works, and what remains
+<p>
+  <a href="docs/README.md">📚 Guidebook</a> ·
+  <a href="docs/guides/device-use.md">📱 User Guide</a> ·
+  <a href="docs/guides/standalone-generic.md">⌚ Watch &amp; Sensors</a> ·
+  <a href="twitch-screen-ctl/README.md">🎛️ Control CLI</a> ·
+  <a href="docs/guides/development.md">🧑‍💻 Developer Docs</a> ·
+  <a href="docs/reference/architecture.md">🏗️ Architecture</a> ·
+  <a href="docs/guides/device-build.md">🛠️ Build a Device</a> ·
+  <a href="CONTRIBUTING.md">💜 Contribute</a>
+</p>
 
-| Capability | Current scope |
+<table>
+  <tr>
+    <td align="center"><img src="twitch-screen-cad-design/output/preview/01_front_hero.png" alt="Front CAD render of the round 240x240 display pod enclosure" width="380"></td>
+    <td align="center"><img src="twitch-screen-cad-design/output/preview/06_exploded.png" alt="Exploded CAD render showing enclosure parts, GC9A01 LCD, and ESP32" width="380"></td>
+  </tr>
+</table>
+
+<p><em>Nominal CAD enclosure renders; physical print fit and GC9A01 LCD pixels are verified separately on target hardware.</em></p>
+
+</div>
+
+**Twitch Screen** turns an ESP32 DevKit V1 and a **240 × 240 round Waveshare GC9A01 LCD** into a customizable desk companion. Run it **standalone over Wi-Fi** as a pure-vector smartwatch with live sensors, weather, and exchange rates — or pair it with the **Scala relay** for real-time Twitch stats, event cards, Linux desktop telemetry, and centralized control.
+
+---
+
+## ✨ Highlights
+
+- **Pure-Vector Smartwatch & On-Device AIP-136 Config Server** — Renders four crisp LVGL circular faces (`clock`, `weather`, `sensors`, `combined`) with 6 built-in themes (`obsidian`, `solar`, `emerald`, `crimson`, `violet`, `mono`) plus an NVS-persisted `custom` theme, LEDC PWM brightness (`5–100%` on `GPIO 15`), and optional auto-rotation — zero photo downloads or JPEG framebuffers.
+- **Dynamic LAN & Web Telemetry** — Polls a LAN **Chillmate Prometheus `/metrics`** hub (`mijia_temperature_celsius`, `mijia_humidity_percent`, battery, RSSI, reading age), outdoor weather (`open_meteo`, `openweathermap`, `weatherapi`, or relay-pushed `relay`), and **UAH/USD exchange rates** (`monobank`, `nbu`, `privatbank`), all configurable at runtime on HTTP `:80` or over the relay TCP link (`0x2D`/`0x07`).
+- **Live Twitch Dashboard & Notification FIFO** — Displays live viewer counts, uptime, follower/subscriber/message totals, a 100 msg/min chat-activity edge ring, and an 8-card FIFO notification queue with adaptive chat pacing across `disabled`, `simulated`, and `live` ingestion modes.
+- **Unified Control CLI (`twitch-screen-ctl`) & Private Admin Panel** — Pure-stdlib Python 3.12+ CLI supporting **direct LAN HTTP (`--device`, no relay needed)**, **relay TCP proxy (`--relay`)**, and declarative TOML/JSON profiles, paired with the relay's live SSE Admin Panel at `/` featuring a **Watch & Theme (TCP)** editor.
+
+---
+
+## 📊 Capability & Verification Matrix
+
+| Capability | Current Scope |
 |---|---|
-| Generic HTTP notification publication and classic TCP delivery | Existing production path; acceptance is not proof of LCD pixels |
-| Twitch live/simulated/disabled ingestion, dashboard and event cards | Existing production path; this integration does not certify live providers |
-| Credential-free private HTTP | Implemented HTTP-only boundary; obsolete auth settings fail startup |
-| DESK/1 contract, controller and delivery owner | Actual internal-gated hub/session and default relay/native application negotiation are installed; default ESP32 enables DESK after real widget/lifecycle initialization and valid boot identity; LCD appearance remains a separate check |
-| Clock/display/weather/CPU HTTP APIs | Mounted calibrated ingress and durable desired display intent; no DESK/LCD application guarantee |
-| Scheduled clock-discontinuity recovery and source ownership | Installed bounded cancellation/join/retry and source-fenced webhook/alerts; complete provider/suspend/writer acceptance remains pending |
-| Runtime channel switching | Canonical monitoring API and owned asynchronous source application installed; real-provider and complete failure acceptance remain pending |
-| Reported admin queues, private admin panel/feed | Mounted canonical snapshot/SSE and bundled panel; complete race/browser/physical acceptance remains pending |
-| Linux companion | Installed measured-CPU/card HTTP pairing and private synthetic-bus recovery pass; supported desktop/service/LCD acceptance pending |
-| Built-in backend weather | Optional Open-Meteo current conditions, one relay-owned fetcher and TCP weather widget delivery; [configuration and provider terms](docs/guides/weather.md) |
-| Connected/disconnected Orbital Breathing and telemetry widgets | Actual LVGL adapters and production selection are software-tested; physical LCD appearance remains a separate check |
-| Static product site | Local build/browser tested; publication not authorized or claimed |
-| CAD enclosure | Existing nominal design; actual parts and print fit require physical validation |
+| **Smartwatch vector UI (`clock`, `weather`, `sensors`, `combined`) & themes** | Implemented in firmware; host LVGL/provider tests pass & `esp32dev` compiles cleanly; physical LCD pixel inspection stays separate |
+| **On-device AIP-136 HTTP (`:80`), NVS & `0x2D`/`0x07` TCP RPC proxy** | Resource API (`display`, `clock`, `weather`, `sensors`, `exchangeRate`, `relay`, `themes`) & `:apply`/`:refresh`/`:reset` pass host, relay MUnit & native suites |
+| **Unified control CLI (`twitch-screen-ctl`) & TOML/JSON profiles** | Pure-stdlib Python CLI tested against mock dual-target HTTP transport for both direct LAN (`--device`) and relay (`--relay`) workflows |
+| **Generic notifications & classic TCP delivery** | Production path for manual cards & replay; relay admission does not certify visible LCD pixels |
+| **Twitch live/simulated/disabled ingestion, dashboard & event cards** | Production Helix/IRC/EventSub pipeline & deterministic simulator; live provider acceptance requires user credentials |
+| **Credential-free private HTTP boundary** | Enforces trusted LAN/VPN/loopback isolation + Host/Origin/Fetch Metadata checks; obsolete `RELAY_HTTP_AUTH_*` settings fail startup |
+| **DESK/1 contract, controller & delivery owner** | Actual internal-gated hub/session and default relay/native application negotiation installed; default ESP32 enables DESK after widget/lifecycle init and boot identity; LCD checks remain separate |
+| **Clock/display/weather/CPU HTTP APIs** | Mounted calibrated ingress and durable desired display intent; no DESK/LCD application guarantee |
+| **Scheduled clock-discontinuity recovery & source ownership** | Installed bounded cancellation/join/retry and source-fenced webhook/alerts; complete provider/suspend/writer acceptance remains pending |
+| **Runtime channel switching** | Canonical monitoring API (`GET`/`PATCH /api/v1/twitch/monitoring`) and async source application installed; real-provider acceptance remains pending |
+| **Reported admin queues, Admin Panel (`/`) & Watch (TCP) card** | Mounted canonical snapshot/SSE, Watch RPC proxy, and bundled panel; broader race/browser/physical acceptance remains pending |
+| **Linux companion (`twitch-screen-client`)** | Installed measured-CPU/card HTTP pairing and private synthetic-bus recovery pass; supported desktop/service/LCD acceptance pending |
+| **Built-in backend weather** | Optional relay-owned Open-Meteo collector & TCP weather widget delivery; see [weather guide](docs/guides/weather.md) |
+| **Telemetry gauges (Weather / CPU) & Orbital Breathing** | Software-tested LVGL adapters and base selection; physical LCD appearance remains a separate check |
+| **Static product site & parametric CAD enclosure** | Deterministic site build/browser-tested (publication not authorized); nominal FreeCAD design validated (print fit requires physical validation) |
+
+---
 
 ## First success without Twitch
 
-Requires Docker Engine with Compose v2 and Python 3. From this checkout:
+### Option A: Start the Relay with Docker Compose
+
+Requires Docker Engine with Compose v2 and Python 3. From the repository root:
 
 ```sh
 cd twitch-screen-relay
@@ -37,32 +84,71 @@ curl --fail -H 'Content-Type: application/json' \
   http://127.0.0.1:8080/api/v1/notifications
 ```
 
-Defaults are disabled Twitch ingestion, no channel, hidden chat cards and loopback-only port publication. No management token is required. Successful POST means relay publication, not device presentation. Stop only this stack with `python3 tools/compose.py stop`; preserve its token volume. This command does not flash or connect hardware.
+Defaults use `disabled` Twitch ingestion, no channel, hidden chat cards, and loopback-only ports. Open the private **Admin Panel** at **`http://127.0.0.1:8080/`** or **Swagger UI** at **`http://127.0.0.1:8080/docs`**. Stop only this stack with `python3 tools/compose.py stop` (preserving its token volume).
 
-Remove old nonempty `RELAY_HTTP_AUTH_*` settings before startup. Authentication was removed deliberately. Anyone who reaches the service can read/control it. Host/Origin defenses do not authenticate LAN peers. Use only a trusted LAN/VPN/firewall; never expose management or plain device TCP publicly. Explicit LAN setup is in the [relay guide](docs/guides/relay-setup.md). The dedicated Caddy topology passes local certificate-verified HTTPS tests. Real mobile trust/consent remains pending; use desktop loopback consent, not plain HTTP LAN OAuth.
+> [!IMPORTANT]
+> **Trusted Network Boundary:** Management has no application password — anyone reaching HTTP can inspect or control the relay. Obsolete `RELAY_HTTP_AUTH_*` settings fail startup. Keep HTTP (`8080`) and plain TCP (`8099`) on a trusted LAN, VPN, or SSH tunnel. Explicit LAN & private Caddy HTTPS setup lives in the [relay guide](docs/guides/relay-setup.md) (local certificate-verified HTTPS passes container smoke tests; real mobile CA trust remains pending).
 
-For a native simulated run, with JDK 25 available:
+### Option B: Run the Relay Natively in Simulated Mode
+
+With **JDK 25** available on `PATH`:
 
 ```sh
 cd twitch-screen-relay
 RELAY_TWITCH_MODE=simulated ./mill --no-server run
 ```
 
-The [simulated tutorial](docs/guides/first-simulated-stream.md) explains the classic flow. Native defaults bind both listeners to loopback.
+See the [first simulated stream tutorial](docs/guides/first-simulated-stream.md) for a step-by-step tour. Native listeners bind loopback by default; set `RELAY_DEVICE_HOST=0.0.0.0` (on a firewalled trusted LAN) when attaching a physical ESP32.
 
-## Workbenches and checks
+### Option C: Configure Your ESP32 Watch Directly or Through the Relay
 
-- [Relay](twitch-screen-relay/README.md): Scala 3/Mill/JDK 25. `./mill --no-server -j 1 test.testForked`.
-- [Firmware](twitch-screen-firmware/README.md): PlatformIO/Arduino/LVGL. `pio test -e native` and `pio test -e native-sanitized`.
-- [Companion](twitch-screen-client/README.md): Python 3.12+, opt-in desktop forwarding and aggregate CPU/memory; installed software pairing is exercised, supported desktop/service/LCD acceptance remains blocked.
-- [CAD](twitch-screen-cad-design/README.md): FreeCAD/Blender, unchanged geometry and provisional physical fit.
-- [Site](site/README.md): static build/preview, no private relay connection or tracking.
-- Root: `python3 tools/check_protocol_vectors.py`, `python3 tools/check_desk_contract.py`, `python3 -m unittest discover -s tools/tests -v`.
+[`twitch-screen-ctl`](twitch-screen-ctl/README.md) runs on pure Python 3.12+ standard library with zero external packages:
 
-The CI workflow prepares automated checks; local test evidence does not prove hosted Actions execution. [End-to-end preflight](docs/guides/end-to-end-testing.md) records physical/live prerequisites without starting a stream, capturing private content or enabling services.
+```sh
+# Direct over LAN (no relay server needed)
+PYTHONPATH=twitch-screen-ctl/src python3 -m twitch_screen_ctl --device http://<esp32-ip> \
+  watch display --mode combined --theme emerald --brightness 85 --apply
 
-## Licensing and limits
+PYTHONPATH=twitch-screen-ctl/src python3 -m twitch_screen_ctl --device http://<esp32-ip> \
+  watch sensors --enable --url http://chillmate.local/metrics --refresh 30
 
-[LICENSE.md](LICENSE.md) maps original software to MIT, original documentation/illustrations to CC BY 4.0 and original hardware designs to CERN-OHL-P-2.0. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists unresolved artwork, photo, CAD-reference and dependency rights. No whole-repository cleared-rights assertion is made. Existing photos and logos are excluded from this landing page and the site artifact; their presence elsewhere still blocks relevant release clearance.
+# Or via relay TCP link + configure Twitch channel & dashboard from one TOML profile
+PYTHONPATH=twitch-screen-ctl/src python3 -m twitch_screen_ctl --relay http://127.0.0.1:8080 \
+  profile apply twitch-screen-ctl/examples/desk-profile.example.toml
+```
 
-Independent project, not affiliated with Twitch. Software source is available; physical parts, printing, hosting and provider usage may cost money. No commit, release, public deployment, physical rendering or scoped live acceptance is implied by this update.
+---
+
+## 🗂️ Repository & Component Map
+
+| Directory | Component | Documentation |
+|---|---|---|
+| [`twitch-screen-firmware/`](twitch-screen-firmware/README.md) | ESP32 / Arduino / LVGL 9 smartwatch UI, AIP-136 `:80` server, NVS, TSB/3 & Watch RPC | [Firmware README](twitch-screen-firmware/README.md) |
+| [`twitch-screen-relay/`](twitch-screen-relay/README.md) | Scala 3 / Mill / Ox / Tapir backend, Twitch IRC/EventSub/Helix, Watch TCP proxy & Admin Panel | [Relay README](twitch-screen-relay/README.md) |
+| [`twitch-screen-ctl/`](twitch-screen-ctl/README.md) | Dual-target Python 3.12+ CLI (`--device` LAN or `--relay` TCP) & declarative profiles | [CLI README](twitch-screen-ctl/README.md) |
+| [`twitch-screen-client/`](twitch-screen-client/README.md) | Linux desktop D-Bus notification & `/proc` CPU/RAM companion daemon | [Companion README](twitch-screen-client/README.md) |
+| [`twitch-screen-cad-design/`](twitch-screen-cad-design/README.md) | Parametric FreeCAD enclosure, STL/3MF meshes, Blender renders & geometry validation | [CAD README](twitch-screen-cad-design/README.md) |
+| [`site/`](site/README.md) | Deterministic static landing page & headless Chromium verifier | [Site README](site/README.md) |
+| [`docs/`](docs/README.md) | Full User Guide, Developer Docs, Architecture, Watch/HTTP APIs & ADRs | [Guidebook Index](docs/README.md) |
+| [`protocol/`](protocol/) & [`tools/`](tools/) | Normative `DESK/1` offset tables, golden-vector & contract checkers, CI smoke harnesses | [Developer Guide](docs/guides/development.md) |
+
+---
+
+## 🧪 Workbenches & Quality Gates
+
+- **Relay:** `cd twitch-screen-relay && ./mill --no-server -j 1 test.testForked` and `./mill mill.scalalib.scalafmt/checkFormatAll`
+- **Firmware:** `cd twitch-screen-firmware` then sequentially run `../.venv-pio/bin/pio test -e native`, `native-sanitized`, `native-lvgl`, `native-lvgl-base`, `native-generic`, and `pio run -e esp32dev`
+- **Control CLI:** `PYTHONPATH=twitch-screen-ctl/src python3 -m unittest discover -s twitch-screen-ctl/tests -v`
+- **Companion:** isolated `.venv` in `twitch-screen-client/`, `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v` (requires `dbus-daemon`)
+- **CAD & Site:** CAD validation scripts under `twitch-screen-cad-design/`, site tests via `python3 -m unittest discover -s site/tests -v`
+- **Shared Contracts & Tooling:** `python3 tools/check_protocol_vectors.py`, `python3 tools/check_desk_contract.py`, `python3 -m unittest discover -s tools/tests -v`
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) is the source of truth for automated gates. Local software tests do not replace physical GC9A01 LCD inspection, 3D-printed fit checks, or live Twitch account verification — see [End-to-end preflight](docs/guides/end-to-end-testing.md) and [Developer Guide](docs/guides/development.md).
+
+---
+
+## 📜 Licensing & Notices
+
+Original software is licensed under MIT, original documentation and illustrations under CC BY 4.0, and original hardware designs under CERN-OHL-P-2.0 — see [LICENSE.md](LICENSE.md). Third-party artwork, fonts, reference imagery, and dependency rights remain separate prerequisites before binary/product distribution.
+
+Independent open-source DIY project, not affiliated with Twitch.

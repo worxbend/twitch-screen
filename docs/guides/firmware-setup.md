@@ -1,10 +1,11 @@
 # ⚡ Configure, build and flash the firmware
 
-> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress, default-relay DESK negotiation, runtime-monitoring APIs, and admin snapshot/SSE/panel are mounted; complete default-target/provider/physical acceptance remains pending.
+> [!NOTE]
+> **Trusted Network Boundary:** Management HTTP and device TCP require no application password (obsolete `RELAY_HTTP_AUTH_*` settings fail relay startup). Run both only on a trusted LAN/VPN; see [migration](migration.md) and [implementation status](../implementation-status.md).
 
 [← Guidebook](../README.md) · [Build the device](device-build.md) · [Use the device →](device-use.md)
 
-This guide installs the firmware on the classic ESP32 DevKit V1 with the Waveshare GC9A01 LCD. **Flashing** writes the program to the ESP32. Configuration is compiled into that program, so changing Wi-Fi or the relay address requires rebuilding and uploading.
+This guide installs the firmware on the classic ESP32 DevKit V1 with the Waveshare GC9A01 LCD. **Flashing** writes the program to the ESP32. Wi-Fi credentials (and fallback relay defaults) are compiled into the firmware image via `src/credentials.h`, while smartwatch faces, themes, brightness, Chillmate sensors, weather/FX providers, and optional relay host/port overrides can all be configured dynamically at runtime over HTTP (`:80`) or relay TCP (`0x2D`/`0x07`) and persisted in NVS.
 
 The commands below use a Linux/macOS-style shell from the repository root unless a step changes directory. The native sanitizer target is configured for Linux. Windows command-path differences are listed below; a Windows hardware run is not established by these instructions.
 
@@ -105,13 +106,16 @@ Run these from `twitch-screen-firmware/`, one at a time:
 ../.venv-pio/bin/pio run -e esp32dev
 ```
 
-On Linux, also run the sanitizer gate:
+On Linux, also run the sanitizer and real-LVGL / smartwatch host gates sequentially:
 
 ```sh
 ../.venv-pio/bin/pio test -e native-sanitized
+../.venv-pio/bin/pio test -e native-lvgl
+../.venv-pio/bin/pio test -e native-lvgl-base
+../.venv-pio/bin/pio test -e native-generic
 ```
 
-The `native` target tests codec, session, queue and presentation behavior on the computer. `native-sanitized` repeats the host suites with AddressSanitizer and UndefinedBehaviorSanitizer on Linux. `esp32dev` compiles the actual firmware. Successful commands end with passing test/build results; a firmware build writes `.pio/build/esp32dev/firmware.bin`.
+The `native` target tests codec, session, queue and presentation behavior on the computer. `native-sanitized` repeats the host suites with AddressSanitizer and UndefinedBehaviorSanitizer on Linux. `native-lvgl`, `native-lvgl-base`, and `native-generic` exercise LVGL rendering, DESK bases, AIP-136 watch endpoints, and Chillmate/Weather/FX parsers. `esp32dev` compiles the actual firmware. Successful commands end with passing test/build results; a firmware build writes `.pio/build/esp32dev/firmware.bin`.
 
 From the repository root, also check the shared protocol fixtures:
 
@@ -178,14 +182,17 @@ Press EN/reset after opening the monitor to see startup. Look for these source-d
 [app] reset reason=...
 [display] synchronous RGB565 buffer=3840 B
 [app] desk runtime=ready
+[watch] http server started on port 80
 [link] connecting...
 [link] connected
 [link] welcomed: ...
 ```
 
+Once connected to Wi-Fi, the ESP32 starts its on-device AIP-136 HTTP server on port `80` (check `curl http://<esp32-ip>/v1/status` or use `twitch-screen-ctl --device http://<esp32-ip> watch status`) and opens the persistent TCP link to your relay (unless disabled via `/v1/relay`).
+
 (Classic-only builds without DESK initialization log `[link] hello sent, last_seq=0 caps=0x07` before `welcomed`.)
 
-The display first renders **CONNECTING**, then shows the relay's current live/offline state. Simulated mode produces cards without Twitch credentials. A failed connection logs a reason and retries automatically.
+The display first renders **CONNECTING**, then shows your configured Smartwatch face (or the relay's current live/offline Twitch state / Weather / CPU base). Simulated mode produces cards without Twitch credentials. A failed connection logs a reason and retries automatically.
 
 Use `Ctrl+C` to leave the monitor. Follow [troubleshooting](troubleshooting.md) if there is no display, no serial port or no `welcomed` message.
 

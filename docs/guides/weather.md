@@ -1,6 +1,11 @@
 # Weather from the relay
 
-The relay can fetch current weather from [Open-Meteo](https://open-meteo.com/en/docs). One backend fetch supplies every connected display; neither the ESP32 nor the companion calls the weather provider. Open-Meteo current conditions are weather-model estimates, not a measurement made by your device.
+> [!NOTE]
+> Twitch Screen supports **two complementary weather paths**:
+> 1. **Relay-pushed Weather (`RELAY_WEATHER_*` & `preferredDashboard: "weather"` — documented on this page):** The relay polls Open-Meteo and pushes DESK `WeatherSnapshot` frames to all connected displays.
+> 2. **ESP32 On-Device Smartwatch Weather (`/v1/weather` — documented in [Standalone Smartwatch & Config](standalone-generic.md)):** The ESP32 itself can fetch `open_meteo`, `openweathermap`, `weatherapi`, or consume the `relay` stream (`weather.provider: "relay"`) inside the `weather` / `combined` smartwatch faces.
+
+The relay can fetch current weather from [Open-Meteo](https://open-meteo.com/en/docs). One backend fetch supplies every connected display; neither the ESP32 nor the companion calls the weather provider in the relay-pushed mode. Open-Meteo current conditions are weather-model estimates, not a measurement made by your device.
 
 ## Enable the backend
 

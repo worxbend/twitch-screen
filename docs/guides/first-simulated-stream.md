@@ -11,7 +11,8 @@ keywords:
 
 # Your first simulated stream
 
-> Desk-update migration notice: management Basic/Bearer instructions in older checkouts are obsolete. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress, default-relay DESK negotiation, runtime-monitoring APIs, and admin snapshot/SSE/panel are mounted; complete default-target/provider/physical acceptance remains pending.
+> [!NOTE]
+> **Trusted Loopback Tutorial:** Management HTTP requires no login or password (`RELAY_HTTP_AUTH_*` settings are obsolete and fail startup). This tutorial binds both listeners strictly to `127.0.0.1`. See [migration](migration.md) for upgrading older setups.
 
 Welcome! This tutorial is for someone who can run commands in a terminal and wants to understand what the relay does before wiring a display or registering a Twitch application. You do not need an ESP32, Twitch account, Docker, or Scala knowledge.
 
@@ -36,7 +37,7 @@ java -version
 
 The bundled launcher downloads Mill 1.1.9 and the configured Temurin JDK 25; on older Linux systems it uses a JVM launcher that needs an existing Java installation to bootstrap. Allow internet access and time for the first toolchain and dependency downloads. Ports 8080 and 8099 must be free on this machine.
 
-This walkthrough uses the repository defaults except for binding both listeners to your own computer. It creates an ignored `.env.tutorial` file in the relay directory for a temporary management token.
+This walkthrough uses the repository defaults except for binding both listeners to your own computer. It requires no authentication secrets, tokens, or local credentials files.
 
 ## Get the checkout
 
@@ -221,7 +222,9 @@ You have:
 
 ## Where to go next
 
-- [Firmware setup](firmware-setup.md) connects a prepared board to the relay; [device build](device-build.md) covers the hardware and enclosure.
+- **Explore the bundled Admin Panel:** With the relay running, open **`http://127.0.0.1:8080/`** in your browser to inspect desired display intent (`Twitch`, `Generic`, `Weather`, `CPU`), live SSE telemetry, queue state, and the **Watch & Theme (TCP)** card (when an ESP32 is attached).
+- **Try the CLI:** Run `PYTHONPATH=twitch-screen-ctl/src python3 -m twitch_screen_ctl --relay http://127.0.0.1:8080 dashboard get` from the repository root (see [`twitch-screen-ctl/README.md`](../../twitch-screen-ctl/README.md)).
+- [Firmware setup](firmware-setup.md) connects a prepared board to the relay; [Standalone Smartwatch & Config](standalone-generic.md) covers watch faces, themes, and Chillmate sensors; [device build](device-build.md) covers the hardware and enclosure.
 - [Relay setup](relay-setup.md) covers persistent configuration and deployment options.
 - [Twitch application setup](twitch-app-setup.md) replaces simulated observations with a real channel.
 - [Development](development.md) lists the automated checks, and [architecture](../reference/architecture.md) explains the implementation boundaries.

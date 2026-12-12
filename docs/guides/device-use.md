@@ -1,118 +1,108 @@
-# 💜 Meet your tiny stream sidekick
+# 📱 Everyday User Guide
 
-> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress, default-relay DESK negotiation, runtime-monitoring APIs, and admin snapshot/SSE/panel are mounted; complete default-target/provider/physical acceptance remains pending.
+> [!NOTE]
+> **Security Boundary:** Management HTTP has no password login (`RELAY_HTTP_AUTH_*` settings are rejected at startup and Authorization headers confer no privilege). Anyone reaching HTTP can control the relay or device API; keep both on a trusted LAN, VPN, or SSH tunnel. See [migration](migration.md) and [implementation status](../implementation-status.md).
 
-[← Guidebook](../README.md) · [Firmware setup](firmware-setup.md) · [Troubleshooting](troubleshooting.md)
+[← Guidebook](../README.md) · [Standalone Smartwatch & Config](standalone-generic.md) · [Firmware Setup](firmware-setup.md) · [`twitch-screen-ctl`](../../twitch-screen-ctl/README.md) · [Troubleshooting](troubleshooting.md)
 
-Once configured, the device is an automatic display: plug in USB power, keep the relay running and let it do its thing. No app on your phone, no daily pairing ritual. Just a tiny circle doing the most. ✨
+Twitch Screen acts as an always-on round desk display. Even without a running relay, the ESP32 works as a standalone **Smartwatch** (showing time, Chillmate indoor sensors, outdoor weather, and UAH/USD exchange rate). When connected to the **Scala Relay**, it also receives **Twitch live/offline dashboards**, **DESK Weather/CPU gauges**, **adaptive notification cards**, and **centralized remote configuration** from the Admin Panel or `twitch-screen-ctl`.
 
-The relay computer must stay awake and connected to the network. The ESP32 uses Wi-Fi to reach it; the USB cable supplies power and supports firmware updates/serial diagnostics. Twitch account authorization lives on the relay.
+---
 
-## Understand the three screen states
+## ⌚ Screens & Dashboard Precedence
 
-| Screen | What it means | Your next step |
-| --- | --- | --- |
-| **CONNECTING…** with purple spinner | The device has not completed its connection to the relay | Wait through a normal restart; investigate Wi-Fi, the relay or its LAN address if it persists |
-| **OFFLINE** / “waiting to go live” | The device is connected and the relay's current stream state is offline | Go live or use simulated mode; check relay status if the channel is already live |
-| **LIVE** with viewer count | The relay reports a live stream | Enjoy the dashboard; event cards appear automatically |
+The display controller chooses the active base screen automatically using your configured relay preferences (or smartwatch standalone settings when offline from the relay), while incoming notification cards always appear cleanly on top:
 
-**OFFLINE is a stream state, not a network error.** A connected display does not by itself prove every Twitch integration is healthy. When data is missing, check the relay's status as described below.
+| Screen State | When It Shows | What You See |
+|---|---|---|
+| **Smartwatch Faces** (`clock`, `weather`, `sensors`, `combined`) | Default `Generic` base when not overridden by live Twitch, Weather, or CPU gauges | High-contrast vector watch face styled in your chosen theme (`obsidian`, `solar`, `emerald`, `crimson`, `violet`, `mono`, or `custom`) |
+| **Twitch LIVE** | Relay is connected, channel is live, and `twitchDisplayEnabled` override is active | Red `LIVE` pill, ticking `h:mm:ss` uptime, viewer count, `FLW`/`MSG`/`SUB` chips, and 100 msg/min purple chat-activity edge ring |
+| **Twitch OFFLINE** | `preferredDashboard: "twitch"` (or offline Twitch override) when stream is offline | Last known `FLW` / `MSG` / `SUB` counts and stream status (`OFFLINE` is a stream state, not a network error) |
+| **DESK Weather / CPU Gauges** | Relay Display intent is `weather` or `cpu` with fresh relay telemetry | Horseshoe temperature gauge or concentric dual-ring host CPU & Memory gauge pushed from the relay |
+| **Disconnected Orbital Fallback** | First boot or broken link before Wi-Fi/relay sync | Breathing purple/teal (or amber offline) concentric vector arcs — never blocks standalone HTTP watch faces once configured |
 
-Notification cards appear above the dashboard. Already queued cards can continue to show during a connection interruption, so the connecting screen can be temporarily covered by a card.
+> [!TIP]
+> You can use the Smartwatch faces (`combined`, `clock`, `weather`, `sensors`) continuously AND still receive Twitch `LIVE` screens + follow/sub/raid/chat cards when your stream goes live! Set **Preferred Dashboard = Generic** and **Twitch Override = On** in the Admin Panel or via `twitch-screen-ctl dashboard set --default generic --twitch-override on`.
 
-## Read the live dashboard
+---
+
+## 🎨 Customizing Watch Faces, Themes & Brightness
+
+Because this hardware build has no touchscreen, customization is instant and dynamic over the network — no reflashing required:
+
+1. **Watch & Theme (Admin Panel):** Open `http://<relay-host>:8080/` in your browser, select your connected device, and use the **Watch & Theme (TCP)** card to pick the face (`combined`, `clock`, `weather`, `sensors`), theme (`obsidian`..`mono`, `custom`), brightness (`5–100%` PWM on `GPIO 15`), auto-rotate interval (`rotationSeconds`), Chillmate `/metrics` URL, weather provider, and UAH/USD FX provider.
+2. **Unified CLI (`twitch-screen-ctl`) — works WITH OR WITHOUT a relay:**
+   ```sh
+   # Directly over LAN to the ESP32 (no relay required)
+   PYTHONPATH=twitch-screen-ctl/src python3 -m twitch_screen_ctl --device http://<esp32-ip> \
+     watch display --mode combined --theme solar --brightness 80 --apply
+
+   # Or through the relay over TCP (also lets you set Twitch channel & dashboard)
+   PYTHONPATH=twitch-screen-ctl/src python3 -m twitch_screen_ctl --relay http://<relay-host>:8080 \
+     watch display --mode sensors --theme emerald
+   PYTHONPATH=twitch-screen-ctl/src python3 -m twitch_screen_ctl --relay http://<relay-host>:8080 \
+     twitch set --mode live --channel yourchannel
+   ```
+3. **Declarative Profiles:** Save your entire watch + relay setup in a TOML or JSON file (`profile export` / `profile apply`). See [`twitch-screen-ctl/README.md`](../../twitch-screen-ctl/README.md).
+
+Settings changed via the Watch HTTP API (`:80`) or Watch TCP RPC (`0x2D`/`0x07`) are written directly to ESP32 NVS (`ts_watch`) and survive power cycles. Only Wi-Fi credentials (`WIFI_SSID`, `WIFI_PASSWORD`) and default compile-time fallbacks remain in `src/credentials.h`. You can even dynamically override the relay address via `/v1/relay` without reflashing.
+
+---
+
+## 📊 Reading the Live Twitch Dashboard
 
 | Element | Meaning |
-| --- | --- |
-| Red LIVE pill | Relay reports the stream is live |
-| `h:mm:ss` timer | Stream uptime; ticks locally every second and is corrected by incoming telemetry |
-| Large VIEWERS number | Most recent viewer count delivered by the relay |
-| `FLW` chip | Most recently observed total follower count |
-| `MSG` chip | Chat messages observed by this relay since the most recent stream-start reset, after configured bot filtering |
-| `SUB` chip | Most recently observed total subscriber count |
-| Purple edge ring | Chat rate in messages per minute, visually capped at 100 |
+|---|---|
+| Red `LIVE` pill | Relay reports the monitored stream is live |
+| `h:mm:ss` timer | Stream uptime; ticks locally every second and re-anchors on telemetry broadcasts |
+| Large viewer count | Most recent viewer count delivered by the relay |
+| `FLW` chip | Most recently observed total follower count (`--` when unavailable) |
+| `MSG` chip | Non-bot chat messages observed since the last stream start |
+| `SUB` chip | Most recently observed total subscriber count (`--` when unavailable) |
+| Purple edge ring | Chat rate (0–100+ messages per minute); activity gauge, not a goal bar |
 
-The ring is an activity gauge; a full circle means 100 or more messages per minute. It is not a percentage of a follower goal.
+Counts compact with `K`, `M`, `B` suffixes (`1234` → `1.2K`). Telemetry pushes every 5 seconds by default; restarting the relay resets in-memory `MSG` counters.
 
-Counts use compact `K`, `M` and `B` suffixes to fit the round screen. These are abbreviated display values, not changes to the underlying metrics. For example, 1,234 displays as `1.2K`.
+---
 
-Telemetry is normally broadcast every five seconds. Viewer/follower/subscriber observations can update less often because they depend on upstream polling and permissions. The uptime label still ticks between broadcasts.
+## 💌 Understanding Notification Cards
 
-On the offline screen, the `FLW`, `MSG` and `SUB` row remains visible. Stream end does not reset the message total; the next stream-start event does. The relay's counters are in memory, so restarting the relay can reset them, and starting it midway through a stream does not backfill earlier chat.
+| Card | Accent | What It Shows |
+|---|---|---|
+| `STREAM LIVE` / `STREAM ENDED` | Green / Slate | Stream lifecycle transitions |
+| `FOLLOW` | Purple | Follower display name |
+| `SUB` / `GIFT` | Gold / Pink | Subscriber/gifter, tier, months/count |
+| `RAID` | Red | Raider name and viewer count |
+| `CHAT` | Cyan | Chatter and message (hidden by default; toggle `RELAY_CHAT_NOTIFICATIONS`) |
+| `BITS` | Light purple | Chatter and Bits count |
+| `INFO` / `MESSAGE` / `WARNING` / `ALERT` | Kind-specific | Manual HTTP cards or Linux Companion desktop notifications |
 
-## Meet the notification cards
+- **Queue & adaptive pacing:** Firmware holds 1 active card + 8 waiting cards in FIFO order. Native Twitch chat speeds up under backlog (**2.5 s** quiet, **500 ms** with 1–2 waiting, **250 ms** with 3+ waiting); explicit HTTP durations (`100–30000 ms`, default `8000 ms`) are honored without acceleration. `WARNING`/`ALERT` cards flash to catch attention.
+- **ASCII folding:** The display font renders printable ASCII; emoji and non-Latin characters are safely folded/substituted and long strings end with `...`.
 
-| Card | Accent | What it carries |
-| --- | --- | --- |
-| STREAM LIVE | Green | Channel going live |
-| STREAM ENDED | Slate | Channel ending, with duration when supplied |
-| FOLLOW | Purple | Follower name |
-| SUB | Gold | Subscriber, tier and subscription months when available |
-| GIFT | Pink | Gifter, quantity and tier when available |
-| RAID | Red | Raider and audience size |
-| CHAT | Cyan | Chatter and message; message text gets extra space |
-| BITS | Light purple | Chatter and Bits amount |
-| INFO / MESSAGE / WARNING / ALERT | Kind-specific | Custom notifications published through the relay |
+---
 
-The screen can render these cards when the relay supplies them. Which real Twitch events arrive depends on the relay mode, integrations and account permissions. Cash donations are not a built-in event kind; a third-party integration would need to create a supported generic notification.
+## 🔄 Power, Hardware Buttons & Connection Recovery
 
-Fresh chat cards appear and leave without slide animations. Native Twitch chat delegates its duration to the firmware: **2.5 seconds with no waiting cards**, **500 ms with one or two waiting cards**, and **250 ms with three or more waiting cards**. New arrivals shorten an already visible chat card from its original hold start; queue changes never restart or extend that hold. Messages keep FIFO order. Other fresh cards slide in; only WARNING/ALERT flash. The relay supplies a hold of **6 seconds for follows**, **8 seconds for subs, gifts and Bits**, and **10 seconds for raids and stream transitions**, plus entrance/exit animation. Manual HTTP cards default to eight seconds unless their request or relay configuration supplies another duration. Chat cards are hidden by the relay's default policy; their messages still count toward chat statistics.
+- **EN / Reset button** (accessible by removing the enclosure base): restarts the ESP32.
+- **BOOT button**: hold with Reset only when entering USB serial download mode for flashing.
+- **Automatic TCP backoff:** If the relay drops or Wi-Fi fluctuates, the firmware keeps running your smartwatch face locally and reconnects automatically using exponential backoff up to 30 seconds (plus jitter). When reconnecting to the same relay run within its in-memory history (**64 non-chat + 16 chat** cards), missed cards replay without entrance animations. Rebooting the ESP32 or restarting the relay clears replay positions.
 
-For protocol senders that leave the duration unspecified, the firmware's fallback holds are 2.5 seconds for chat, 5 seconds for stream start/end and 3.5 seconds for other cards. Chat uses its adaptive fallback normally; other native Twitch cards retain their relay-specified holds. Explicit nonzero display durations, including manual HTTP chat cards, are honored rather than accelerated. Sustained traffic above the device’s rendering capacity can still exceed bounded queues, expiry and replay retention; faster pacing is not a guarantee of showing every message.
+---
 
-Replayed cards skip both entrance and exit animations. The small `#number` is the relay sequence number; it helps diagnose ordering, not viewer count.
+## ✅ Daily Health Checks
 
-Long titles and message bodies end with an ellipsis when they exceed the available space. The current firmware advertises printable-ASCII text support: the relay folds unsupported Unicode instead of promising full emoji or multilingual font coverage. Dark chat-name colors fall back to white for readability.
-
-## Controls, power and settings
-
-This build has **no touch input, navigation menu, notification-dismiss button, brightness control or on-device Wi-Fi setup**. The non-touch LCD and firmware operate as an always-on display.
-
-The board's service buttons are:
-
-- **EN/reset:** restart the ESP32.
-- **BOOT:** used with reset/upload to enter the serial bootloader; it is not a screen control.
-
-In the enclosure, remove the base to reach them. For ordinary use, connect or disconnect USB power. Give the relay computer a reliable network connection and keep it awake while streaming.
-
-To change Wi-Fi, relay address or a custom device name, edit the private firmware configuration and [reflash over USB](firmware-setup.md). To change Twitch channel, grants or bot filtering, follow [relay setup](relay-setup.md) and [Twitch app setup](twitch-app-setup.md).
-
-## What happens when the connection drops?
-
-The firmware keeps trying automatically. Its retry delay grows from roughly one second to a 30-second base delay, with jitter; a relay-requested retry floor can extend that. A stable connection eventually resets the retry ramp.
-
-Reconnection can replay retained notifications when the device still holds a usable sequence position. The default relay retention is **64 non-chat events plus 16 chat events**. This is bounded, in-memory recovery, not a durable notification archive.
-
-Practical limits:
-
-- Turning the device off or resetting it clears its replay position. A fresh boot starts from the relay's current sequence instead of requesting old cards.
-- Restarting the relay loses its in-memory replay history and can reset its sequence space.
-- A long or busy outage can exceed the retained history.
-- A queued event is acknowledged before it has necessarily finished displaying.
-- Retained replay has no age cutoff, so a recovered card can refer to an earlier stream.
-
-The firmware queue holds eight waiting notifications and pauses incoming event consumption when full. A burst therefore takes time to display. This device is for awareness on your desk; Twitch's own dashboard remains the place to inspect a complete event history.
-
-## Check the relay from your computer
-
-From the relay computer, use the loopback listener without management credentials:
+From a trusted computer on your LAN:
 
 ```sh
+# Check ESP32 standalone watch status, Wi-Fi IP, Chillmate/weather/FX fetch errors
+curl --fail-with-body http://<esp32-ip>/v1/status
+
+# Check relay readiness and connected devices
 curl --fail-with-body http://127.0.0.1:8080/api/v1/status
 curl --fail-with-body http://127.0.0.1:8080/api/v1/devices
 ```
 
-The first request reports integration and relay readiness; the second lists connected sessions and counters. An empty list means the display has no current registered connection. Anyone reaching HTTP can control the relay. Keep it isolated on a trusted LAN/VPN/firewall; Authorization headers do not protect it.
+Anyone reaching HTTP can control the relay or device API on port `80`/`8080`. Keep both management HTTP listeners and plain TCP `8099` strictly inside a trusted LAN, VPN, or SSH tunnel.
 
-The public `/api/v1/health` endpoint checks that the relay process serves HTTP. It intentionally does not prove Twitch is connected. The built-in API documentation is at `http://127.0.0.1:8080/docs`.
-
-## Your first-stream checklist
-
-- [ ] The relay runs on a computer that will remain awake.
-- [ ] The screen reaches OFFLINE or LIVE after power-up.
-- [ ] A simulated or manual notification has displayed successfully.
-- [ ] The correct Twitch channel is configured and the required authorization is granted.
-- [ ] Relay status has no unexplained degraded integration.
-- [ ] The real stream produces the expected LIVE state and updates.
-
-For setup from scratch, start with [your first simulated stream](first-simulated-stream.md). For a screen that gets stuck, continue to [troubleshooting](troubleshooting.md).
+Next stops: [Standalone Smartwatch & AIP-136 Guide](standalone-generic.md) · [`twitch-screen-ctl` CLI](../../twitch-screen-ctl/README.md) · [Troubleshooting](troubleshooting.md)

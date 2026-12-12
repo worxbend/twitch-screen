@@ -1,189 +1,221 @@
-# Development and verification
+# 🧑‍💻 Developer Guide & Local Workflows
 
-> Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Trusted-network isolation is mandatory. Clock/display/weather/CPU ingress, DESK delivery, runtime monitoring and admin snapshot/SSE/panel are mounted. Software tests do not establish physical LCD, live-provider or complete product acceptance. See the [migration guide](migration.md) and [implementation status](../implementation-status.md).
+> Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Trusted-network isolation is mandatory. Smartwatch vector UI (`clock`, `weather`, `sensors`, `combined`), AIP-136 HTTP (`:80`) & TCP (`0x2D`/`0x07`) config API, `twitch-screen-ctl` CLI, DESK/1 delivery, runtime monitoring, and Admin snapshot/SSE/panel are implemented in source. Software tests do not establish physical LCD, live-provider, or complete product acceptance. See [migration](migration.md) and [implementation status](../implementation-status.md).
 
-Each project has its own build directory. There is no root build that compiles the relay, firmware, and CAD together. Use the root-level Python checks to verify shared contracts, and use the component tools for compilation and tests.
+Each component has its own build directory — there is no monolithic root build. Use the subproject tools to run applications locally, build, and test; use root Python scripts to check shared `TSB/3` and `DESK/1` contracts.
 
-For a first run, follow [your first simulated stream](first-simulated-stream.md). For the system model and ownership boundaries, read [architecture](../reference/architecture.md).
+For architecture and full file trees, see [Architecture & Code Structure](../reference/architecture.md).
 
-## Checkout and prerequisites
+---
+
+## 📋 Prerequisites & Checkout
 
 ```sh
 git clone https://github.com/worxbend/twitch-screen.git
 cd twitch-screen
 ```
 
-The first command creates the checkout; the second enters the repository root used by the root-level commands below. Existing checkouts can start there directly.
-
-| Work | Tools | Version source |
+| Component | Required Tools | Version Source |
 |---|---|---|
-| Relay | JDK 25 on `PATH`, bundled `./mill` launcher, and internet for initial toolchain and dependency downloads | [build.mill](../../twitch-screen-relay/build.mill): Mill 1.1.9, Temurin JDK 25, Scala 3.9.0. |
-| Firmware and native suites | Python 3, PlatformIO 6.1.18; a host C++ compiler for native tests | [platformio.ini](../../twitch-screen-firmware/platformio.ini) pins platform and library versions. CI uses Python 3.13 on Ubuntu 24.04. |
-| Root checks | Python 3 standard library; dependency audit also uses Mill and reaches OSV | [tools/](../../tools). |
-| Container checks | Docker Engine and Docker CLI; Compose for the supplied deployment file | [Dockerfile](../../twitch-screen-relay/Dockerfile), [compose.yaml](../../twitch-screen-relay/compose.yaml). |
-| CAD regeneration | FreeCAD 1.1.3, Blender 5.2, `uv` for mesh-check dependencies | [CAD README](../../twitch-screen-cad-design/README.md) and scripts. |
-| Firmware image asset regeneration | Python with Pillow | [make_glitch.py](../../twitch-screen-firmware/tools/make_glitch.py). |
+| **Relay** (`twitch-screen-relay/`) | JDK 25 on `PATH`, bundled `./mill`, Node.js (panel JS tests) | [`build.mill`](../../twitch-screen-relay/build.mill): Mill 1.1.9, Temurin JDK 25, Scala 3.9.0 |
+| **Firmware** (`twitch-screen-firmware/`) | Python 3, PlatformIO `6.1.18`, host `g++`/`clang++` | [`platformio.ini`](../../twitch-screen-firmware/platformio.ini) pins platform & libraries (LVGL 9.6.0, TFT_eSPI 2.5.43) |
+| **Control CLI** (`twitch-screen-ctl/`) | Python 3.12+ standard library only | [`pyproject.toml`](../../twitch-screen-ctl/pyproject.toml) |
+| **Linux Companion** (`twitch-screen-client/`) | Python 3.12+, `dbus-daemon`, hash-locked `.venv` | [`requirements.lock`](../../twitch-screen-client/requirements.lock) (`dbus-fast`, `httpx`) |
+| **Static Site** (`site/`) | Python 3.12+ (optional Chromium lock for browser checks) | [`requirements-browser.lock`](../../site/requirements-browser.lock) |
+| **CAD** (`twitch-screen-cad-design/`) | FreeCAD 1.1.3, Blender 5.2, `uv` (optional — `output/` is prebuilt) | [`CAD README`](../../twitch-screen-cad-design/README.md) |
+| **Container / Root checks** | Docker Engine + Compose v2, Python 3 stdlib | [`compose.yaml`](../../twitch-screen-relay/compose.yaml), [`tools/`](../../tools) |
 
-These are the repository's configured or recorded tool versions, not a recommendation to substitute the newest available release. The first Mill or PlatformIO run downloads dependencies. Native checks can run without a connected board; ESP32 compilation needs a local credentials header, but it does not contact Wi-Fi or flash hardware.
-
-Install JDK 25 using [Adoptium's installation guide](https://adoptium.net/installation), then confirm the runtime selected by your shell:
-
-```sh
-java -version
-```
-
-The command should report major version **25**. The bundled launcher downloads Mill 1.1.9 and the configured Temurin JDK 25; on older Linux systems it uses a JVM launcher that needs an existing Java installation to bootstrap. The checked-in launcher selects its Linux native binary only when it detects glibc 2.39 or newer. See [Mill's launcher requirements](https://mill-build.org/mill/cli/installation-ide.html#_mill_native_and_jvm_executables) for the distinction between native and JVM launchers.
-
-Create the isolated PlatformIO environment from the repository root:
+Install JDK 25 via [Adoptium](https://adoptium.net/installation) (`java -version` should report 25), and set up an isolated PlatformIO venv from the repo root:
 
 ```sh
 python3 -m venv .venv-pio
 .venv-pio/bin/python -m pip install platformio==6.1.18
 ```
 
-The first line creates an ignored environment; the second installs the same PlatformIO version used in CI. The firmware commands below use its explicit path so they do not depend on an unrelated global installation.
+---
 
-## Choose the check that proves the change
+## ▶️ Running Every Application Locally
+
+### 1. Run the Relay (`twitch-screen-relay/`)
+
+**Option A — Native Simulated Mode (fastest for UI/API hacking):**
+```sh
+cd twitch-screen-relay
+RELAY_TWITCH_MODE=simulated ./mill --no-server run
+```
+* Binds HTTP management/Admin Panel on `http://127.0.0.1:8080` (`/` for Admin Panel, `/docs` for Swagger UI) and `TSB/3` TCP on `127.0.0.1:8099`.
+* To let a physical ESP32 on your LAN connect to a local dev relay:
+  ```sh
+  RELAY_DEVICE_HOST=0.0.0.0 RELAY_TWITCH_MODE=simulated ./mill --no-server run
+  ```
+
+**Option B — Docker Compose (reproducible container stack):**
+```sh
+cd twitch-screen-relay
+python3 tools/compose.py --env-file .env.example up --build -d
+python3 tools/compose.py --env-file .env.example logs --follow relay
+```
+Stop without deleting persistent state (`relay-data` volume): `python3 tools/compose.py --env-file .env.example stop`.
+
+### 2. Build & Flash the Firmware (`twitch-screen-firmware/`)
+
+Create `src/credentials.h` only if missing (never overwrite an existing private header):
+```sh
+cd twitch-screen-firmware
+test -f src/credentials.h || cp src/credentials.example.h src/credentials.h
+```
+Edit `src/credentials.h` with your 2.4 GHz Wi-Fi SSID/password and your relay LAN IP (`SERVER_HOST` / `8099`), then flash & monitor (run PlatformIO commands sequentially):
+```sh
+../.venv-pio/bin/pio run -e esp32dev
+../.venv-pio/bin/pio run -e esp32dev -t upload
+../.venv-pio/bin/pio device monitor --baud 115200
+```
+Once booted on Wi-Fi, the serial log prints the device's IP address and `[watch] http server started on port 80` (direct AIP-136 API).
+
+### 3. Run the Unified Control CLI (`twitch-screen-ctl/`)
+
+Zero pip installs needed — uses pure Python 3.12+ stdlib from repo root:
+```sh
+# Directly configure the ESP32 over LAN (no relay required)
+PYTHONPATH=twitch-screen-ctl/src python3 -m twitch_screen_ctl --device http://<esp32-ip> watch status
+PYTHONPATH=twitch-screen-ctl/src python3 -m twitch_screen_ctl --device http://<esp32-ip> \
+  watch display --mode combined --theme solar --brightness 85 --apply
+PYTHONPATH=twitch-screen-ctl/src python3 -m twitch_screen_ctl --device http://<esp32-ip> \
+  watch sensors --enable --url http://chillmate.local/metrics
+
+# Or configure BOTH relay Twitch/dashboard and ESP32 watch over TCP via --relay
+PYTHONPATH=twitch-screen-ctl/src python3 -m twitch_screen_ctl --relay http://127.0.0.1:8080 \
+  devices list
+PYTHONPATH=twitch-screen-ctl/src python3 -m twitch_screen_ctl --relay http://127.0.0.1:8080 \
+  profile apply twitch-screen-ctl/examples/desk-profile.example.toml
+```
+
+### 4. Run the Linux Companion (`twitch-screen-client/`)
+
+```sh
+cd twitch-screen-client
+python3.12 -m venv .venv
+.venv/bin/python -m pip install --require-hashes -r requirements.lock -r requirements-build.lock
+.venv/bin/python -m hatchling build -t wheel
+.venv/bin/python -m pip install --no-deps dist/twitch_screen_client-0.1.0-py3-none-any.whl
+.venv/bin/twitch-screen-client check-config --config config.example.toml
+```
+See the [Companion README](../../twitch-screen-client/README.md) for foreground execution (`run`), privacy defaults, and XDG configuration paths.
+
+### 5. Preview the Product Site (`site/`)
+
+```sh
+python3 site/tools/build.py --base-path /twitch-screen/ --canonical https://worxbend.github.io/twitch-screen/
+python3 site/tools/preview.py --base-path /twitch-screen/ --port 8000
+```
+Open `http://127.0.0.1:8000/twitch-screen/`.
+
+---
+
+## 🗂️ Codebase Structure at a Glance
+
+See [Architecture & Code Structure Overview](../reference/architecture.md#code-structure-overview) for detailed per-file breakdowns:
+- **`twitch-screen-firmware/src/`**: `watch_config.*`, `watch_json.h`, `watch_providers.*`, `watch_api.*`, `watch_tcp.*`, `watch_service.*` (AIP-136 HTTP `:80`, NVS, Watch RPC, Chillmate/Weather/FX fetchers); `ui_watch.*`, `ui_base.*`, `ui_idle.*`, `ui_notify.*`, `lv_port.*` (LVGL UI + LEDC PWM GPIO 15); `link_client.*`, `desk_*.h` (TSB/3 + DESK/1).
+- **`twitch-screen-relay/src/twitchscreen/relay/`**: `WatchConfigApi.scala`, `WatchRpcSession.scala`, `WatchRpcCodec.scala` (Watch TCP proxy); `DeviceHub.scala`, `DeviceSession.scala`, `AdminPanelApi.scala`, `DisplayApi.scala`, `MonitoringApi.scala`; `resources/admin/panel.{html,css,js}` (Admin Panel + Watch card).
+- **`twitch-screen-ctl/src/twitch_screen_ctl/`**: `cli.py`, `client.py`, `transport.py`, `profile.py` (pure-stdlib dual-target CLI).
+- **`twitch-screen-client/src/twitch_screen_client/`**: `capture.py`, `metrics.py`, `runtime.py`, `delivery.py`, `clock.py`.
+
+---
+
+## 🧪 Choose the check that proves the change
 
 | Change | First checks | Additional evidence when relevant |
 |---|---|---|
-| Relay logic or HTTP behavior | Relevant MUnit suite, relay compilation, formatting check | Full relay suite before integration; simulated runtime for visible behavior. |
-| TSB/3 bytes or semantics | Golden-vector drift check, relay protocol suites, firmware native suites | Real-socket relay suites, native sanitizer suite, ESP32 compilation. |
-| Firmware parser, queue, or session | Native suite and native sanitizer suite | ESP32 compilation; authorized device observations for Wi-Fi and timing. |
-| Display layout, colors, or assets | Presentation tests and ESP32 compilation | Physical GC9A01 rendering; host tests do not prove it. |
-| Dependency or container change | Dependency audit, relay tests, Docker build and smoke | Real workload sizing beyond the smoke's 512 MiB limit. |
-| Enclosure geometry or parameters | Export and all CAD geometry/mesh/assembly/wall checks | Inspect previews and slicer output, then measure the actual parts. |
-| Documentation | Verify commands against their implementation and check relative links | Run the demonstrated local path when practical; distinguish observed results from examples. |
+| Relay logic, HTTP API, or Watch TCP proxy | Relevant MUnit suite (`WatchConfigTcpSuite`, `ApiSuite`, etc.), `./mill compile`, Scalafmt | `./mill --no-server -j 1 test.testForked`; panel JS Node tests; simulated/live runtime check |
+| Smartwatch UI, Chillmate/Weather/FX parsers, AIP-136 API | `pio test -e native-generic`, `native`, `native-sanitized`, `pio run -e esp32dev` | Visual LCD inspection on physical GC9A01 hardware |
+| `TSB/3` / `DESK/1` bytes or semantics | `tools/check_protocol_vectors.py`, `tools/check_desk_contract.py`, both protocol suites | `native-runtime-peer` pairing & real-socket relay tests |
+| `twitch-screen-ctl` CLI or profiles | `python3 -m unittest discover -s twitch-screen-ctl/tests -v` | Live `--device` and `--relay` dry/smoke run against local relay/board |
+| Dependency or container change | `tools/audit_relay_dependencies.py`, relay tests, Docker build & `smoke_container.py` | Sustained memory sizing beyond 512 MiB default |
+| Enclosure geometry or parameters | FreeCAD export + `verify_exports.py` + `verify_assembly` + `verify_walls` | Inspect Blender previews and caliper physical test prints |
+| Documentation | Relative links, `#anchors`, `python3 -m unittest discover -s tools/tests -v` | Run demonstrated commands locally |
 
-Run PlatformIO commands sequentially because they share package and build state. Prefer a focused suite while developing, then the relevant integration gates once the change is ready.
+Run PlatformIO commands sequentially because they share package and build state.
 
-## Relay commands
+---
 
-Run these in `twitch-screen-relay/`:
+## 🛰️ Relay Developer Commands
 
-| Command | Purpose |
-|---|---|
-| `./mill compile` | Compile application code with warnings treated as errors. |
-| `./mill --no-server -j 1 test.testForked` | Run a fresh full MUnit suite, including real-socket device tests, without relying on a cached default target. |
-| `./mill test.testOnly twitchscreen.relay.http.ApiSuite` | Run one named suite; replace the class with the relevant test. |
-| `./mill mill.scalalib.scalafmt/checkFormatAll` | Check Scala formatting without changing files. |
-| `./mill mill.scalalib.scalafmt/` | Format Scala sources; review the resulting diff. |
-| `./mill run` | Run with current environment/HOCON defaults; no management credentials. Keep the listener private. |
-| `./mill --no-server run` | Run without a persistent Mill server, used by the local tutorial. |
-| `./mill assembly` | Produce the application assembly used by the container build. |
-| `./mill show resolvedRunMvnDeps` | Print resolved runtime artifacts for dependency inspection or auditing. |
-| `./mill resolve _` | List available build targets when discovering a task. |
-| `./mill inspect compile` | Inspect a particular build target. |
-
-The compiler enables `-Werror`, `-deprecation`, `-feature`, `-Wunused:all`, `-Wvalue-discard`, and `-Wnonunit-statement`. Scalafmt and MUnit are configured. Scalafix and WartRemover are not installed as build gates; skill guidance about them does not make them active checks.
-
-Useful focused suites include:
-
-| Area | Suite |
-|---|---|
-| Golden protocol bytes | `twitchscreen.relay.protocol.Tsb3GoldenVectorSuite` |
-| Framing and partial input | `twitchscreen.relay.protocol.FrameReaderSuite` |
-| Protocol field boundaries | `twitchscreen.relay.protocol.ProtocolBoundarySuite` |
-| Real TCP sessions | `twitchscreen.relay.device.DeviceLinkSuite` |
-| Slow-device behavior | `twitchscreen.relay.device.DeviceBackpressureSuite` |
-| Lifecycle event/statistics ordering | `twitchscreen.relay.device.LifecycleOrderingSuite` |
-| Application shutdown | `twitchscreen.relay.device.ApplicationShutdownSuite` |
-| HTTP access boundary | `twitchscreen.relay.http.ManagementAuthSuite` and `ManagementRoutesSuite` in the same package; legacy credentials confer no privilege |
-| Twitch recovery adapters | `twitchscreen.relay.twitch.TwitchRecoverySuite` |
-| Webhook signatures and duplicate delivery | `twitchscreen.relay.twitch.EventSubWebhookSuite` and `WebhookDeduplicationSuite` in the same package |
-| Configuration validation | `twitchscreen.relay.config.ConfigSuite` |
-
-The test sources under [relay/test/src](../../twitch-screen-relay/test/src/twitchscreen/relay) are the full inventory. A scripted Twitch adapter test does not validate provider acceptance of a real account's application or grant.
-
-For an interactive local relay, choose the simulated source without management credentials:
-
-```sh
-RELAY_TWITCH_MODE=simulated ./mill --no-server run
-```
-
-This selects the simulator without management credentials. Native listeners default to loopback on ports 8080 and 8099. Use the [local tutorial](first-simulated-stream.md) for loopback-only operation or [relay setup](relay-setup.md) for LAN and persistent settings. Stop the foreground process with Ctrl+C.
-
-New endpoint groups belong to their feature package, extend `ServerEndpoints`, use the synchronous `.handle` or `.handleSuccess` API, and are collected through [Apis.scala](../../twitch-screen-relay/src/twitchscreen/relay/Apis.scala). Select the appropriate management, public, or callback endpoint base in `Http`; unclassified endpoints fail assembly. Update documentation when an endpoint's input, output, access, or failure behavior changes.
-
-## Firmware commands
-
-Run these in `twitch-screen-firmware/`, after creating the root `.venv-pio` environment:
+Run inside `twitch-screen-relay/`:
 
 | Command | Purpose |
 |---|---|
-| `../.venv-pio/bin/pio test -e native` | Compile and run host tests for the codec, wire handling, link session, presentation, and deterministic parser fuzz cases. |
-| `../.venv-pio/bin/pio test -e native -f test_link_session` | Run a single test directory while working on link behavior. |
-| `../.venv-pio/bin/pio test -e native-sanitized` | Run native suites with AddressSanitizer and UndefinedBehaviorSanitizer; this is the Linux host gate used in CI. |
-| `../.venv-pio/bin/pio test -e native-lvgl` | Exercise actual LVGL lifecycle and orbital adapter on a memory-only display under sanitizers; not physical pixels. |
-| `../.venv-pio/bin/pio test -e native-lvgl-base` | Verify base selection, coverage and statistics with real LVGL. |
-| `../.venv-pio/bin/pio test -e native-generic` | Verify one-minute visible photo intervals, provider parsers and progressive JPEG/render failure paths. |
-| `../.venv-pio/bin/pio run -e esp32dev` | Compile the ESP32 application. |
-| `../.venv-pio/bin/pio run -e esp32dev -t upload` | Flash a connected board over USB; select the intended device before running. |
-| `../.venv-pio/bin/pio device list` | List detected serial ports. |
-| `../.venv-pio/bin/pio device monitor` | Open the serial monitor at the configured 115200 baud. |
+| `./mill compile` | Compile Scala sources with `-Werror`, `-Wunused:all`, `-Wvalue-discard`, `-Wnonunit-statement` |
+| `./mill --no-server -j 1 test.testForked` | Fresh full serialized MUnit suite (includes real-socket and Watch TCP RPC suites) |
+| `./mill test.testOnly twitchscreen.relay.device.WatchConfigTcpSuite` | Run one focused test suite |
+| `./mill mill.scalalib.scalafmt/checkFormatAll` | Verify Scalafmt formatting without modifying files |
+| `./mill mill.scalalib.scalafmt/` | Auto-format Scala sources |
+| `./mill assembly` | Build standalone JAR at `out/assembly.dest/out.jar` |
+| `./mill show resolvedRunMvnDeps` | Print resolved runtime dependency coordinates |
 
-Before the ESP32 build, create the local header only when absent:
-
+Also run the Admin Panel browser-module Node tests from the repository root:
 ```sh
-test -f src/credentials.h || cp src/credentials.example.h src/credentials.h
+node --test twitch-screen-relay/tools/tests/panel_authority.cjs
+node twitch-screen-relay/tools/tests/panel_epoch.cjs
 ```
 
-`test -f` preserves an existing local configuration; `cp` creates the ignored header from the example only when needed. Set its Wi-Fi credentials and relay LAN address for a real board. CI copies the example into its fresh workspace purely to compile; its placeholder values do not connect a device.
+Focused relay suites cover: `Tsb3GoldenVectorSuite`, `FrameReaderSuite`, `ProtocolBoundarySuite`, `WatchRpcCodecSuite`, `WatchConfigTcpSuite`, `DeviceLinkSuite`, `DeviceBackpressureSuite`, `LifecycleOrderingSuite`, `ApplicationShutdownSuite`, `ManagementAuthSuite`, `ManagementRoutesSuite`, `TwitchRecoverySuite`, `EventSubWebhookSuite`, and `ConfigSuite`. New endpoint groups implement `ServerEndpoints` and register in [`Apis.scala`](../../twitch-screen-relay/src/twitchscreen/relay/Apis.scala).
 
-The native build compiles the transport-independent codec and link client with a host compiler. Its custom runner treats a plain test program's exit status as the result. The ESP32 build adds Arduino, TFT_eSPI, LVGL, and the platform transport; application sources use `-Wall -Wextra -Werror`. [Firmware setup](firmware-setup.md) covers wiring configuration, device selection, and upload/monitor use.
+---
 
-`tools/build_version.py` and `tools/sanitizers.py` are PlatformIO build hooks, not standalone Python entry points. The first embeds a short Git revision and a dirty suffix in the firmware version; the second adds the sanitizer linker flags. Run them through their configured PlatformIO environment.
+## ⚡ Firmware Commands
 
-## Shared protocol vectors
+Run inside `twitch-screen-firmware/` using the root `.venv-pio`:
 
-The [protocol specification](../../twitch-screen-firmware/docs/PROTOCOL.md) is normative. Its 20 golden vectors are shared with the relay test literals and generated firmware header. From the repository root:
+| Command | Purpose |
+|---|---|
+| `../.venv-pio/bin/pio test -e native` | Host tests: codec, wire framing, session, queue, presentation, and parser fuzzing |
+| `../.venv-pio/bin/pio test -e native -f test_link_session` | Focused single test suite |
+| `../.venv-pio/bin/pio test -e native-sanitized` | Host suites under ASan + UBSan (Linux CI gate) |
+| `../.venv-pio/bin/pio test -e native-lvgl` | Real LVGL 9 memory-display lifecycle & orbital UI under sanitizers (not physical pixels) |
+| `../.venv-pio/bin/pio test -e native-lvgl-base` | Real LVGL base selection, notification coverage, Weather & CPU gauges |
+| `../.venv-pio/bin/pio test -e native-generic` | Smartwatch vector faces (`clock`/`weather`/`sensors`/`combined`), 7 themes, AIP-136 router (`test_watch_api`), Chillmate Prometheus & Weather/FX parsers (`test_watch_providers`), and LVGL watch rendering (`test_watch_view`) |
+| `../.venv-pio/bin/pio test -e native-runtime-peer --without-testing` | Build native Linux application peer binary for end-to-end TCP/SSE harnesses |
+| `../.venv-pio/bin/pio run -e esp32dev` | Cross-compile the ESP32 firmware (`huge_app.csv`, `-Wall -Wextra -Werror`) |
+| `../.venv-pio/bin/pio run -e esp32dev -t upload` | Flash a connected ESP32 over USB |
+| `../.venv-pio/bin/pio device monitor --baud 115200` | Open 115200-baud serial monitor |
 
-```sh
-python3 tools/check_protocol_vectors.py
-```
+`tools/build_version.py` and `tools/sanitizers.py` are PlatformIO build hooks invoked by `platformio.ini`, not standalone CLI scripts.
 
-This extracts a fresh firmware header into a temporary directory, compares it with the committed header, and compares the relay's V1–V20 bytes with the specification. Success prints `All 20 TSB/3 vectors match the specification, relay and firmware.` It checks fixture agreement; run both implementations' test suites to verify codec behavior.
+---
 
-After an intentional reviewed change to normative vectors, regenerate the firmware header from `twitch-screen-firmware/`:
-
-```sh
-python3 test/test_proto_codec/gen_vectors.py docs/PROTOCOL.md test/test_proto_codec/vectors.h
-```
-
-The generator reads the first path and overwrites the second. Review that diff and the corresponding relay fixture changes, then rerun the root drift check and both protocol suites. Do not regenerate fixtures merely to hide an unexplained mismatch.
-
-## Dependency audit
+## 🎛️ CLI (`twitch-screen-ctl`) & Shared Contract Commands
 
 From the repository root:
 
 ```sh
+# Control CLI unit tests
+PYTHONPATH=twitch-screen-ctl/src python3 -m unittest discover -s twitch-screen-ctl/tests -v
+
+# Shared protocol & DESK/1 contract checks
+python3 tools/check_protocol_vectors.py
+python3 tools/check_desk_contract.py
+
+# Root documentation, CI, and tooling tests
 python3 -m unittest discover -s tools/tests -v
+
+# Relay runtime dependency OSV audit
 python3 tools/audit_relay_dependencies.py
+
+# Site unit tests
+python3 -m unittest discover -s site/tests -v
 ```
 
-The first command tests the audit tool. The second resolves the relay's runtime dependencies with Mill, checks them against OSV, and applies the exact reviewed exceptions in [relay_dependency_exceptions.json](../../tools/relay_dependency_exceptions.json).
-
-The audit returns `0` when all findings have valid exceptions, `1` for unexcepted advisories, and `2` when the scan or its inputs are incomplete or invalid. Network failures are not a clean audit. Exception records are constrained to a package, version, advisory, review date, expiry, owner, and reason; expired or stale exceptions fail validation. The currently recorded legacy exceptions expire on 2026-10-25; the dependency assessment (historical report unavailable in this checkout) explains their disposition.
-
-For a reusable input and full JSON report, first run this in the relay directory:
-
+To regenerate `vectors.h` after an approved `PROTOCOL.md` vector change (from `twitch-screen-firmware/`):
 ```sh
-./mill show resolvedRunMvnDeps > /tmp/twitch-screen-runtime-deps.json
+python3 test/test_proto_codec/gen_vectors.py docs/PROTOCOL.md test/test_proto_codec/vectors.h
 ```
 
-This writes the resolved runtime artifact list without starting the application. Then, from the repository root:
+---
 
-```sh
-python3 tools/audit_relay_dependencies.py \
-  --resolved /tmp/twitch-screen-runtime-deps.json \
-  --output /tmp/twitch-screen-dependency-audit.json
-```
+<a id="container-checks"></a>
+## 🐳 Container Checks
 
-`--resolved` supplies the saved resolution instead of invoking Mill; `--output` writes the full report. OSV is still queried. `--exceptions PATH` selects a different exception file for an explicitly reviewed audit input; it is not a general ignore switch.
-
-## Container checks
-
-Run from the repository root with a working Docker daemon:
+From the repository root with Docker running:
 
 ```sh
 docker build --check twitch-screen-relay
@@ -191,15 +223,13 @@ docker build -t twitch-screen-relay:review twitch-screen-relay
 python3 tools/smoke_container.py twitch-screen-relay:review
 ```
 
-The first command checks Dockerfile build configuration. The second builds the image. The third starts an isolated simulated container with ephemeral loopback ports and a 512 MiB memory limit. It checks credential-free HTTP, provider-secret redaction, real classic TSB/3 delivery and shutdown. No management credential is generated. It removes its container in cleanup. Omitting the image argument uses `twitch-screen-relay:review`.
+For Compose development from `twitch-screen-relay/`: `python3 tools/compose.py --env-file .env.example up --build -d`.
 
-This smoke does not flash hardware, call live Twitch, or prove memory requirements for a sustained real workload. A healthy container also does not establish that an ESP32 can reach the host's LAN port.
+---
 
-For a persistent local Compose run, use `python3 tools/compose.py --env-file .env.example up --build -d` from `twitch-screen-relay/`. The safe example disables Twitch ingestion and publishes ports 8080 and 8099 only on loopback. Use the same wrapper and environment file with `down` to stop its services; named state volumes persist unless explicitly removed. Deployment configuration is covered in [relay setup](relay-setup.md).
+## 🔩 CAD & Generated Assets
 
-## CAD and generated assets
-
-The exported enclosure is versioned, so inspecting the design does not require regeneration. A geometry change should be followed by the complete pipeline from `twitch-screen-cad-design/`:
+Regenerate CAD deliverables from `twitch-screen-cad-design/` only when modifying `parameters.json` or geometry scripts:
 
 ```sh
 flatpak run --env=QT_QPA_PLATFORM=offscreen --command=FreeCADCmd org.freecad.FreeCAD -c 'import sys; sys.path.insert(0,"scripts"); import export_project; export_project.main()'
@@ -209,53 +239,26 @@ blender -b --threads 8 --python scripts/render_previews.py
 python3 scripts/package_project.py
 ```
 
-- The first line loads the project scripts in FreeCAD and exports the solids, meshes, native documents, and geometry report.
-- The second checks the written STL/3MF files using the mesh-analysis dependencies.
-- The third runs assembly-clearance/recompute and wall-thickness checks inside FreeCAD.
-- The fourth renders the previews using Blender.
-- The fifth packages the gallery, manifest, and delivery archive from the generated outputs.
+See [CAD README](../../twitch-screen-cad-design/README.md) for script invariants. To regenerate Twitch Glitch RGB565 header assets (`twitch-screen-firmware/`): `python3 tools/make_glitch.py`.
 
-The [CAD README](../../twitch-screen-cad-design/README.md) explains the native FreeCAD command equivalent, output semantics, provisional measurements, and why script locations and filenames must stay stable. `pod_geometry.py`, `pod_document.py`, and `render_settings.py` support the pipeline; they are not additional command-line stages. Interactive recomputation uses the project-root `TwitchScreen.FCMacro` through FreeCAD's Macro menu.
+---
 
-To regenerate the firmware's RGB565 logo assets, use an environment with Pillow and run from `twitch-screen-firmware/`:
+## 🤖 What CI actually runs
 
-```sh
-python3 tools/make_glitch.py
-```
-
-This overwrites `src/assets/twitch_glitch.h` and the 48- and 84-pixel PNG previews in `assets/`. Review generated image and header changes together. It does not alter the display driver or run a firmware build.
-
-## What CI actually runs
-
-[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on pushes and pull requests, with independent jobs on Ubuntu 24.04. A newer run for the same workflow/ref cancels the older one.
+[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on pushes and pull requests across Ubuntu 24.04 runners:
 
 | Job | Gates |
 |---|---|
-| `relay` | JDK 25 setup; compilation; resolved runtime dependency audit; fresh serialized MUnit run; Scalafmt check. |
-| `protocol` | TSB/3 and DESK/1 contract drift checks; root and relay-tool Python tests; panel epoch/expiry Node tests; Python syntax compilation. |
-| `firmware` | Python 3.13 and PlatformIO 6.1.18; runner contract; all five native/sanitizer/LVGL/Generic environments; actual runtime-peer pairing, recovery, reconnect and observation checks; example-only ESP32 compilation. |
-| `companion` | Hash-locked isolated environment; source tests, wheel build/allowlist parity, installed-wheel tests and safe configuration CLI. |
-| `integration` | Exact relay assembly and native application; real TCP/SSE, restart/suspend freshness, pinned Chromium panel checks and installed companion against test-owned Compose/native/browser resources. |
-| `container` | Docker build configuration check; build `twitch-screen-relay:ci`; run the container smoke against that image. |
+| `relay` | JDK 25 setup; compilation; OSV dependency audit; serialized MUnit run (`./mill --no-server -j 1 test.testForked`); Scalafmt check |
+| `protocol` | TSB/3 & DESK/1 vector/contract checks; root & relay-tool Python tests; panel Node epoch/authority tests; Python syntax compile check |
+| `firmware` | PlatformIO 6.1.18; runner contract; `native`, `native-sanitized`, `native-lvgl`, `native-lvgl-base`, `native-generic`; runtime-peer pairing/recovery; example-only `esp32dev` build |
+| `companion` | Hash-locked venv; source tests, wheel build/allowlist parity, installed-wheel tests, CLI `check-config` |
+| `integration` | Assembled relay + `native-runtime-peer` + pinned Chromium + installed companion end-to-end TCP/SSE/restart/suspend checks |
+| `container` | Docker build check; build `twitch-screen-relay:ci`; `smoke_container.py` |
 
-The separate product-site artifact workflow runs site unit tests, deterministic build/readback and source/exact-artifact Chromium checks. It uploads only a static artifact; it does not deploy Pages.
-
-The Python syntax gate can be reproduced from the repository root:
-
+Local Python syntax check:
 ```sh
-python3 -m compileall -q twitch-screen-cad-design/scripts twitch-screen-firmware/tools tools
+python3 -m compileall -q twitch-screen-cad-design/scripts twitch-screen-firmware/tools tools twitch-screen-ctl/src twitch-screen-ctl/tests
 ```
 
-This compiles Python syntax and writes ignored bytecode caches. It does not import FreeCAD, run Blender, execute PlatformIO hooks, or validate geometry.
-
-CI does **not** run FreeCAD/Blender regeneration, print an enclosure, inspect a physical LCD, upload firmware, or obtain live Twitch consent. There is no configured Markdown/mdoc build. These limits explain why a passing CI run can coexist with an unverified physical fit or live-account setup.
-
-## Keep a reviewable working tree
-
-Run `git status --short` before and after a change. Local `.env` files, Twitch token data, `src/credentials.h`, `.venv-pio`, logs, and build outputs are ignored. Example credentials must remain placeholders. Preserve an existing local credentials header when following setup instructions.
-
-CAD `output/` is intentionally versioned: geometry changes can produce a large but necessary deliverable diff. The generated release gallery, manifest, and ZIP are excluded. Review source, validation reports, and generated outputs together when changing geometry.
-
-Agent instructions are in the root [AGENTS.md](../../AGENTS.md). Installed skills supplement those instructions; this checkout does not vendor a skill catalog. Record commands actually run and distinguish them from checks that require physical hardware or a real Twitch account.
-
-Use [troubleshooting](troubleshooting.md) to investigate a failed stage, and return to the [guidebook](../README.md) for the complete setup path.
+Keep `.env*`, `twitch-screen-firmware/src/credentials.h`, `.venv*`, and build caches uncommitted. Review [`AGENTS.md`](../../AGENTS.md) and [`CONTRIBUTING.md`](../../CONTRIBUTING.md) before opening a PR.

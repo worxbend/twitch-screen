@@ -146,6 +146,12 @@ Use the same env-file and project name for future updates. Exported shell variab
 
 Use the [backend weather guide](weather.md) to enable optional Open-Meteo collection, configure location and units, and select the Weather base screen. Provider fetching and Twitch ingestion are independent; admin Display intent controls the device's base widget through DESK/1. The device opens the usual TCP connection and receives pushed snapshots. Classic-only older firmware cannot apply dashboard choices.
 
+### Admin Panel & Remote Watch Control (`/` & `twitch-screen-ctl`)
+
+Open `http://127.0.0.1:8080/` (or your trusted private HTTPS/LAN origin) in a browser to access the bundled **Admin Panel**. Alongside Display intent (`Twitch`, `Generic`, `Weather`, `CPU`), **Twitch monitoring** (`disabled`/`simulated`/`live` + channel login), live SSE sources, and firmware queue/history views, the **Watch & Theme (TCP)** card reads and updates a connected ESP32's smartwatch faces, themes, brightness, Chillmate `/metrics` URL, weather provider, and UAH/USD FX rate directly over the existing TCP connection (`0x2D`/`0x07`).
+
+For terminal automation, use [`twitch-screen-ctl`](../../twitch-screen-ctl/README.md) with `--relay http://127.0.0.1:8080` (or declarative `profile apply`) — see the [Watch AIP-136 & TCP Proxy API](../reference/watch-api.md).
+
 ### Persistence and backups
 
 The Twitch token file and separate `RELAY_RUNTIME_STATE_FILE` (default `data/runtime-state.json`) persist. The latter stores desired display and monitoring settings, not credentials. Replay history, telemetry, sequence state, logs, alerts and activity are memory-resident and reset with the process. Back up both persistent stores privately; this does not create a durable event archive.

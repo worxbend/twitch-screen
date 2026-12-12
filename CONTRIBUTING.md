@@ -1,62 +1,66 @@
 # 💜 Contributing to Twitch Screen
 
-Thanks for helping make this little screen easier to build, use, and understand. A clear bug report, a measured hardware fit, or a corrected setup instruction is useful work.
+Thanks for helping make this round desk display easier to build, configure, test, and understand. A clear bug report, a measured hardware fit, a protocol test, or an accurate documentation update is valuable work.
 
-## Choose a workbench
+## 🧭 Choose a workbench
 
 | Area | Start with | Main tools |
-| :--- | :--- | :--- |
-| Relay, Twitch integration, HTTP API | [Developer guide](docs/guides/development.md), [relay README](twitch-screen-relay/README.md) | Mill, Scala 3, JDK 25 |
-| Firmware, display, device protocol | [Firmware README](twitch-screen-firmware/README.md), [TSB/3 specification](twitch-screen-firmware/docs/PROTOCOL.md) | PlatformIO, C++ |
-| Enclosure and print fit | [CAD README](twitch-screen-cad-design/README.md), [measurement checklist](twitch-screen-cad-design/docs/measurement_checklist.md) | FreeCAD, Blender |
-| Tutorials and documentation | [Guidebook](docs/README.md), [documentation maintenance](docs/maintaining-documentation.md) | Markdown and the source being documented |
+|---|---|---|
+| Relay, Twitch integration, Watch TCP proxy & HTTP API | [Developer guide](docs/guides/development.md), [Relay README](twitch-screen-relay/README.md) | Mill, Scala 3, JDK 25, Node.js (panel tests) |
+| Firmware, smartwatch vector UI, AIP-136 HTTP `:80` & TSB/3 | [Firmware README](twitch-screen-firmware/README.md), [TSB/3 specification](twitch-screen-firmware/docs/PROTOCOL.md), [Watch API](docs/reference/watch-api.md) | PlatformIO 6.1.18, C++, LVGL 9 |
+| Unified Control CLI & declarative profiles | [Control CLI README](twitch-screen-ctl/README.md) | Python 3.12+ (pure stdlib) |
+| Linux desktop notification & CPU/RAM companion | [Companion README](twitch-screen-client/README.md) | Python 3.12+, `dbus-fast`, HTTPX, `dbus-daemon` |
+| Enclosure and print fit | [CAD README](twitch-screen-cad-design/README.md), [Measurement checklist](twitch-screen-cad-design/docs/measurement_checklist.md) | FreeCAD 1.1.3, Blender 5.2 |
+| Static product landing page | [Site README](site/README.md) | Python 3.12+, Playwright (test-only) |
+| Tutorials, guides & API reference | [Guidebook](docs/README.md), [Documentation maintenance](docs/maintaining-documentation.md) | Markdown aligned with checked-in source |
 
-## Before changing things
+## 📋 Before changing things
 
-1. Read the relevant guide and source. Historical plans can describe behavior that has since changed.
-2. For a large change, open an [issue](https://github.com/worxbend/twitch-screen/issues) describing the user problem and intended behavior.
-3. Create a short-lived branch from the branch your change targets.
-4. Keep unrelated fixes and formatting in separate changes.
+1. Read the relevant guide, architecture overview, and source files. Older wave notes can describe superseded behavior.
+2. For a large feature or wire change, open an [issue](https://github.com/worxbend/twitch-screen/issues) describing the problem and proposed design.
+3. Work on a short-lived branch targeting the intended base branch.
+4. Keep unrelated fixes and cosmetic reformatting in separate commits.
 
-See the [licensing map](LICENSE.md) for original contributions and the [third-party notices](THIRD_PARTY_NOTICES.md) for exclusions and unresolved release rights.
+See the [licensing map](LICENSE.md) for original contributions (MIT software, CC BY 4.0 docs/media, CERN-OHL-P-2.0 hardware). Unresolved third-party dependency, artwork, font, photo, and CAD-reference rights remain excluded from release clearance until audited.
 
-## Make the change reviewable
+## 🔍 Make the change reviewable
 
-Use one clear purpose per pull request. Explain the problem, resulting behavior, and how you checked it. For a bug, include the smallest reproduction you can provide. For a behavior change, add a meaningful regression test at the layer that owns it.
+- Give each pull request one focused purpose, stating the problem, new behavior, and exact verification commands run.
+- Add regression tests at the layer that owns the behavior (MUnit for relay Scala, PlatformIO native tests for firmware C++, `unittest` for CLI/companion/site/tools, `node --test` for panel JS).
+- For firmware UI changes, distinguish host LVGL memory-framebuffer captures from real LCD photos/videos, and name your exact board and display module.
+- For CAD changes, include changed `parameters.json` values, regenerated exports, validation reports, and physical caliper/print-fit notes.
+- Update documentation alongside behavior, CLI, or HTTP/TCP schema changes. Keep `twitch-screen-firmware/docs/PROTOCOL.md` V1–V20 vectors and `protocol/` fixtures synchronized. Record major design trade-offs under [`docs/decisions/`](docs/decisions/README.md).
 
-For a UI change, include photos or captures and identify the actual board/display. For CAD, include parameter changes, regenerated deliverables, verification results, and any measured print-fit observations. Label renders as renders.
+## 🧪 Run the relevant checks
 
-Update user-facing instructions alongside a behavior or configuration change. Keep the wire specification and shared vectors synchronized for protocol changes. Describe consequential design decisions using the existing [ADR convention](docs/decisions/README.md).
+See the [developer guide](docs/guides/development.md) for prerequisites and complete commands, and [`.github/workflows/ci.yml`](.github/workflows/ci.yml) for authoritative CI gates.
 
-## Run the relevant checks
+| Change | Verification to run |
+|---|---|
+| **Relay (`twitch-screen-relay/`)** | `./mill --no-server compile`, `./mill --no-server -j 1 test.testForked`, `./mill mill.scalalib.scalafmt/checkFormatAll`, panel Node tests, `python3 tools/audit_relay_dependencies.py` |
+| **Firmware (`twitch-screen-firmware/`)** | Sequential `pio test` across `native`, `native-sanitized`, `native-lvgl`, `native-lvgl-base`, `native-generic`; build `native-runtime-peer` and `pio run -e esp32dev` |
+| **Protocol / Shared contracts** | `python3 tools/check_protocol_vectors.py`, `python3 tools/check_desk_contract.py` |
+| **Control CLI (`twitch-screen-ctl/`)** | `PYTHONPATH=twitch-screen-ctl/src python3 -m unittest discover -s twitch-screen-ctl/tests -v` |
+| **Linux Companion (`twitch-screen-client/`)** | Source & wheel tests in isolated hash-locked `.venv`, `check_package.py`, CLI `check-config` |
+| **Container** | `python3 tools/compose.py --env-file twitch-screen-relay/.env.example config`, Docker build & `tools/smoke_container.py` |
+| **CAD (`twitch-screen-cad-design/`)** | Script syntax plus FreeCAD/trimesh geometry, export, assembly & wall checks when geometry changes |
+| **Static site (`site/`)** | `python3 -m unittest discover -s site/tests -v` + `verify_artifact.py` |
+| **Documentation** | `python3 -m unittest discover -s tools/tests -v`, relative links & `#anchor` resolution, command & schema accuracy against source |
 
-The [developer guide](docs/guides/development.md) has prerequisites and complete commands. The [CI workflow](.github/workflows/ci.yml) is the source of truth for automated gates.
+Report honestly what ran and what stayed untested: a clean compile or host test pass does not prove physical LCD rendering, printed fit, or live Twitch consent.
 
-| Change | Verification to include |
-| :--- | :--- |
-| Relay | Compilation, MUnit tests, Scalafmt check; dependency audit when dependency resolution changes |
-| Firmware | Native tests, Linux sanitizer tests, ESP32 build; real display checks for rendering changes |
-| Protocol | Shared vector drift check plus both protocol implementations’ tests |
-| Container | Build check, image build, existing smoke test |
-| CAD | Script syntax plus geometry/export/assembly/wall checks when geometry changes; physical measurements when available |
-| Documentation | Relative links and anchors, image alt text, command syntax, source-backed defaults, and a focused runnable walkthrough where possible |
+## 🔐 Keep local and private files local
 
-Say exactly what you ran and what remains untested. A compiled firmware image does not prove a display looks correct. Geometry checks do not prove printed fit. A simulator does not prove real Twitch permissions.
+Never commit or paste Wi-Fi credentials, Twitch tokens, client secrets, Chillmate/LAN private IPs, or personal `.env` files. Use placeholders (`<esp32-ip>`, `http://chillmate.local/metrics`) in examples and redact captured logs or screenshots.
 
-## Keep local and private files local
+The repository ignores `.env*` overrides, `twitch-screen-firmware/src/credentials.h`, build directories, `.venv*`, and logs. CAD `output/` meshes and preview renders are intentionally committed; generated galleries/manifests/zips are excluded. See [`.gitignore`](.gitignore).
 
-Never commit Wi-Fi credentials, Twitch tokens, client secrets, password hashes used by a deployment, or management tokens. Use placeholders in examples. Redact logs and screenshots before sharing them.
+## 🐛 Report a problem with evidence
 
-The repository ignores local `.env` files, firmware `src/credentials.h`, build caches, virtual environments, and logs. CAD deliverables under `output/` are intentionally versioned; the generated gallery, manifest, and delivery ZIP are excluded. See [.gitignore](.gitignore) and each component’s ignore rules.
+Include the commit SHA, OS, component, exact command, expected outcome, and observed outcome. Firmware issues should identify board/display hardware, wiring, and redacted 115200-baud serial logs. Relay issues should include ingestion mode (`disabled`, `simulated`, or `live`) and redact all tokens/secrets.
 
-## Report a problem with evidence
+Do not post secrets in public issues. Use GitHub private vulnerability reporting when enabled, or ask the maintainer for a private channel first.
 
-Include the commit, operating system, component, command, expected result, and actual result. Firmware reports should include board/display identification, wiring, and a redacted serial log. Relay reports should name the mode (`disabled`, `simulated`, or `live`) and redact all authorization headers and tokens.
+## 🤖 Agent-assisted contributions
 
-For a security-sensitive report, avoid posting credentials in a public issue. Use GitHub’s private vulnerability reporting control when it is available on the repository, or first ask the maintainer for a private reporting channel without including sensitive material.
-
-## Agent-assisted contributions
-
-Use any relevant installed agent skills alongside the checked-in build configuration. This checkout does not vendor an agent-skill catalog; do not assume compatibility skill directories or historical workflow evidence are available.
-
-Agent work also follows the root [AGENTS.md](AGENTS.md), including its commit, rebase, and publication instructions. Use the relevant skills, inspect the current source, and respect the requested scope. Documentation work should not silently alter firmware, runtime configuration, or deployment state. Verify generated text and commands just as carefully as code.
+Follow [`AGENTS.md`](AGENTS.md) at all times alongside the component build rules, including verification gates, credential/IP privacy, and commit/release boundaries. Verify generated docs, links, and commands with the same rigor as code.

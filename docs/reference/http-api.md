@@ -1,10 +1,11 @@
 # 🔌 Relay HTTP API
 
-> Desk-update migration notice: management Basic/Bearer instructions in this historical guide are obsolete for this checkout. Nonempty `RELAY_HTTP_AUTH_*` settings fail startup; Authorization confers no privilege. Use the [current root quickstart](../../README.md#first-success-without-twitch), [migration guide](../guides/migration.md) and [implementation status](../implementation-status.md). Trusted-network isolation is mandatory. Clock/display/weather/CPU/monitoring ingress and durable desired display/monitoring intent are mounted. The default relay supports DESK negotiation and mounted admin snapshot/SSE/panel; default ESP32 and complete provider/physical acceptance remain pending.
+> [!NOTE]
+> **Private-Network HTTP Boundary:** Management HTTP uses no Basic/Bearer login (nonempty `RELAY_HTTP_AUTH_*` settings fail startup and Authorization confers no privilege); enforce Host/Origin/Fetch Metadata rules inside a trusted LAN/VPN. All DESK ingress (`clock`, `display`, `weather`, `cpu`, `twitch/monitoring`), Admin Panel/SSE, and Watch TCP RPC proxying (`0x2D`/`0x07`) are mounted; see [migration](../guides/migration.md) and [implementation status](../implementation-status.md).
 
-[Guidebook](../README.md) · [Relay setup](../guides/relay-setup.md) · [Configuration](relay-configuration.md)
+[Guidebook](../README.md) · [Watch AIP-136 & TCP Proxy API](watch-api.md) · [Relay setup](../guides/relay-setup.md) · [Configuration](relay-configuration.md)
 
-Base URL for local development: `http://localhost:8080/api/v1`. Open **`http://localhost:8080/docs`** on the running relay for generated Swagger UI and schemas. The device itself uses binary TCP on port 8099; these HTTP endpoints manage the relay and publish cards.
+Base URL for local development: `http://localhost:8080/api/v1`. Open **`http://localhost:8080/docs`** on the running relay for generated Swagger UI and schemas. The device itself connects over persistent binary TCP on port 8099 (and also serves its own direct AIP-136 HTTP API on device port `80`).
 
 ## Private-network boundary and shared behavior
 
@@ -18,8 +19,8 @@ Host, Origin and Fetch Metadata are checked before buffering request bodies. Non
 | Diagnostic list query | Notifications, activity, logs, and alerts accept `pageSize` from **1 to 500**, newest first. Devices and alert rules are unpaged. |
 | List envelopes | Named arrays such as `devices`, `notifications`, `entries`, `alerts`, or `records` |
 | Enum casing | Most management enums use names such as `Live`, `Offline`, `Warning`, `Info`; notification kinds use lowercase JSON names |
-| HTTP body limit | **65536 bytes**, including chunked requests |
-| Persistence | Diagnostic lists and replay history are in memory and reset on restart |
+| HTTP body limit | **65536 bytes**, including chunked requests (Watch TCP RPC proxy requests are further bounded to 4096 bytes on the wire) |
+| Persistence | Diagnostic lists and replay history are in memory and reset on restart; display/monitoring intent persists in `RELAY_RUNTIME_STATE_FILE`; ESP32 watch settings persist on device in NVS |
 | Delivery | A successful publication does not prove a device displayed the card |
 
 ## Route map 🗺️
@@ -38,7 +39,8 @@ All paths in this table are relative to `/api/v1`.
 | `GET` | `/devices/{connection}/watch/status` | Management | Read live smartwatch runtime status over TCP (`0x2D`/`0x07`) |
 | `GET` | `/devices/{connection}/watch/config` | Management | Read persisted device watch config over TCP |
 | `GET`/`PATCH` | `/devices/{connection}/watch/{display,clock,weather,sensors,exchangeRate,relay}` | Management | Read or patch watch subsystem config over TCP (`?updateMask=...`) |
-| `GET`/`PATCH` | `/devices/{connection}/watch/themes/{id}` | Management | Read themes or patch `custom` palette over TCP |
+| `GET` | `/devices/{connection}/watch/themes` | Management | List built-in and `custom` themes on the device |
+| `GET`/`PATCH` | `/devices/{connection}/watch/themes/{id}` | Management | Read a theme or patch the `custom` palette over TCP |
 | `POST` | `/devices/{connection}/watch/{display:apply,sources:refresh,config:reset}` | Management | Invoke AIP-136 custom watch actions over TCP |
 | `GET` | `/notifications` | Management | Retained notification records |
 | `POST` | `/notifications` | Management | Publish one card to all attached devices |
@@ -67,6 +69,19 @@ All paths in this table are relative to `/api/v1`.
 | `GET` | `/` (root, outside `/api/v1`) | Management | Bundled private admin panel HTML (plus `/admin/assets/v1/*`) |
 
 The four OAuth routes are mounted when valid OAuth application configuration is available, independent of disabled/simulated/live ingestion. Missing or invalid OAuth configuration leaves those routes absent without blocking generic operation. The EventSub callback still requires live webhook transport.
+
+## Watch configuration over TCP ⌚
+
+When a connected device supports Watch RPC (`0x2D` / `0x07`), [`WatchConfigApi`](../../twitch-screen-relay/src/twitchscreen/relay/device/WatchConfigApi.scala) tunnels `/api/v1/devices/{connection}/watch/...` requests straight over that device's active TCP connection without opening an HTTP client connection from the relay to the ESP32. Example (patching watch face & theme over connection `1`):
+
+```sh
+curl --fail --silent --show-error -X PATCH \
+  -H 'Content-Type: application/json' \
+  --data '{"mode":"combined","theme":"emerald","brightness":85}' \
+  'http://localhost:8080/api/v1/devices/1/watch/display?updateMask=mode,theme,brightness'
+```
+
+See the [Watch AIP-136 & TCP Proxy API Reference](watch-api.md) for all resource schemas, Chillmate Prometheus sensor settings, custom theme palettes, and `display:apply` / `sources:refresh` / `config:reset` examples.
 
 ## Send a card 💌
 
@@ -212,7 +227,7 @@ Replace 3 with an active alert ID from your list. An unknown ID returns `404`; a
 
 ## Configuration and Twitch consent 🎮
 
-`GET /config` returns a `settings` map using dotted HOCON keys and string values. Provider secrets are masked. There is no configuration-write endpoint.
+`GET /config` returns a `settings` map using dotted HOCON keys and string values. Provider secrets are masked. There is no configuration-write endpoint for relay startup settings (runtime channel switching uses `PATCH /twitch/monitoring` and device watch settings use `/devices/{connection}/watch/...` or `http://<esp32-ip>/v1/...`).
 
 The application-scoped owner mounts OAuth endpoints with valid OAuth application configuration; ingestion mode does not control their lifetime:
 
@@ -239,12 +254,12 @@ Typical boundary rejection:
 | `401` | Provider authentication failure, not missing management credentials |
 | `403` | Host, Origin, Fetch Metadata or request-target boundary rejection |
 | `404` | Route/resource absent, stale connection/alert ID, or Twitch route not mounted |
-| `409` | Conflict: alert acknowledgement state, `clock_epoch_changed`, or `configuration_missing` |
+| `409` | Conflict: alert acknowledgement state, `clock_epoch_changed`, `configuration_missing`, or concurrent Watch RPC |
 | `410` | `expired`: effective producer deadline already passed before mutation |
-| `413` | Request body exceeds 65536 bytes |
+| `413` | Request body exceeds 65536 bytes (or 4096 bytes for Watch RPC) |
 | `415` | Management POST/PUT/PATCH lacks the required single JSON Content-Type |
 | `429` | `rate_limited` (with `Retry-After: 1`) or SSE feed admission limit reached |
-| `503` | Publication unavailable, including exhausted sequence space; inspect error text |
+| `503` | Publication unavailable, Watch RPC device timeout/disconnect, or exhausted sequence space |
 | `500` | Internal server error; inspect redacted logs |
 
 Retry GET requests as appropriate. Notification POST retries can publish duplicates. No Basic password verification or Bearer privilege exists.
@@ -267,5 +282,4 @@ The same-origin SSE feed sends complete `snapshot`/`reset` events with `<relayEp
 
 Companion calibration/upload/readback works against current ingress. Exact final HTTP/TCP/SSE/browser gates remain required independently of mounting. Default ESP32/physical LCD, complete provider/suspend, broader race/reset/producer-to-panel and physical mobile consent remain unverified.
 
-Source trail: [API assembly](../../twitch-screen-relay/src/twitchscreen/relay/Apis.scala), [HTTP transport](../../twitch-screen-relay/src/twitchscreen/relay/http/HttpApi.scala), [notification contract](../../twitch-screen-relay/src/twitchscreen/relay/device/NotificationApi.scala), and [browser boundary](../../twitch-screen-relay/src/twitchscreen/relay/http/BrowserBoundary.scala).
-
+Source trail: [API assembly](../../twitch-screen-relay/src/twitchscreen/relay/Apis.scala), [Watch TCP RPC API](../../twitch-screen-relay/src/twitchscreen/relay/device/WatchConfigApi.scala), [HTTP transport](../../twitch-screen-relay/src/twitchscreen/relay/http/HttpApi.scala), [notification contract](../../twitch-screen-relay/src/twitchscreen/relay/device/NotificationApi.scala), and [browser boundary](../../twitch-screen-relay/src/twitchscreen/relay/http/BrowserBoundary.scala).
